@@ -188,13 +188,18 @@ async function signupSyndicCloud({ fullName, cpf, email, phone, password }) {
   if (!user) return { ok: false, error: 'Não foi possível criar o usuário.' };
 
   if (data.session) {
+    const trialDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
     const { error: profErr } = await sb.from('profiles').upsert({
       id: user.id,
       full_name: fullName,
       cpf,
       email,
       phone: phone || '',
-      role: 'admin'
+      role: 'admin',
+      plan_id: 'essencial',
+      monthly_fee: 97,
+      billing_status: 'Trial',
+      due_date: trialDue
     });
     if (profErr) return { ok: false, error: profErr.message };
   }

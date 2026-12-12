@@ -12,6 +12,8 @@ window.CONDOGEST_CONFIG = {
       subtitle: 'Para síndicos em início de carteira',
       monthlyPrice: 97,
       annualPrice: 79,
+      maxCondos: 2,
+      maxUnits: 150,
       popular: false,
       features: [
         'Até 2 condomínios ativos',
@@ -28,6 +30,8 @@ window.CONDOGEST_CONFIG = {
       subtitle: 'Ideal para o Síndico Profissional',
       monthlyPrice: 197,
       annualPrice: 159,
+      maxCondos: 8,
+      maxUnits: 600,
       popular: true,
       features: [
         'Até 8 condomínios ativos',
@@ -45,6 +49,8 @@ window.CONDOGEST_CONFIG = {
       subtitle: 'Para grandes carteiras e empresas',
       monthlyPrice: 347,
       annualPrice: 279,
+      maxCondos: 999999,
+      maxUnits: 999999,
       popular: false,
       features: [
         'Condomínios ilimitados',

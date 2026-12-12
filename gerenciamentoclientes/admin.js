@@ -1,6 +1,7 @@
 /**
  * ProCondomínios · Painel Super Admin (/gerenciamentoclientes)
- * Controle de adimplência de gestores, bloqueio em cascata e régua automática WhatsApp.
+ * Controle de adimplência de gestores, Trial, limites de plano, bloqueio em cascata,
+ * régua automática D-3/D+0/D+5 WhatsApp, Webhook de pagamento e Modo Suporte.
  */
 
 const State = {
@@ -8,7 +9,7 @@ const State = {
   session: null,
   loading: false,
   tab: 'clientes', // 'clientes' | 'whatsapp' | 'historico'
-  filter: 'todos', // 'todos' | 'em_dia' | 'vence_breve' | 'debito' | 'pausados'
+  filter: 'todos', // 'todos' | 'trial' | 'em_dia' | 'vence_breve' | 'debito' | 'pausados'
   search: '',
   managers: [],
   settings: {
@@ -17,12 +18,16 @@ const State = {
     whatsapp_api_token: '',
     whatsapp_instance: '',
     notify_days_before: 3,
-    auto_pause_overdue_days: 0,
-    msg_template_due_soon: 'Olá {nome}! Seu plano *{plano}* no ProCondomínios (R$ {valor}) vence em {dias} dia(s) ({vencimento}). Mantenha sua assinatura em dia para evitar a suspensão automática do seu acesso e dos seus moradores.',
-    msg_template_overdue: 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize para evitar ou reativar a suspensão em cascata da sua equipe e moradores.'
+    auto_pause_overdue_days: 5,
+    trial_days: 14,
+    default_payment_link: '',
+    webhook_secret: 'pc_wh_troque_esta_chave',
+    msg_template_due_soon: 'Olá {nome}! Seu plano *{plano}* no ProCondomínios (R$ {valor}) vence em {dias} dia(s) ({vencimento}). Pague pelo link: {link_pagamento}',
+    msg_template_overdue: 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize em {link_pagamento} para evitar ou reativar a suspensão em cascata da sua equipe e moradores.'
   },
   logs: [],
   modal: null,
+  supportModal: null,
   toast: ''
 };
 
@@ -50,14 +55,14 @@ function showToast(msg) {
       State.toast = '';
       render();
     }
-  }, 4200);
+  }, 4500);
 }
 
 function daysUntil(isoDate) {
   if (!isoDate) return 999;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const target = new Date(isoDate + 'T00:00:00');
+  const target = new Date(String(isoDate).slice(0, 10) + 'T00:00:00');
   return Math.round((target - today) / (1000 * 60 * 60 * 24));
 }
 
@@ -67,10 +72,13 @@ function formatBrDate(isoDate) {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoDate;
 }
 
-function getPlanLabel(planId) {
+function getPlanConfig(planId) {
   const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
-  const found = plans.find(p => p.id === planId);
-  return found ? found.name : (planId || 'Essencial');
+  return plans.find(p => p.id === planId) || { id: planId || 'essencial', name: planId || 'Essencial', maxCondos: 2, maxUnits: 150 };
+}
+
+function getPlanLabel(planId) {
+  return getPlanConfig(planId).name;
 }
 
 function getManagerCategory(m) {
@@ -78,6 +86,7 @@ function getManagerCategory(m) {
   const notifyDays = Number(State.settings?.notify_days_before ?? 3);
   if (m.accessPaused) return 'pausados';
   if (m.billingStatus === 'Em débito' || days < 0) return 'debito';
+  if (m.billingStatus === 'Trial') return 'trial';
   if (days <= notifyDays) return 'vence_breve';
   return 'em_dia';
 }
@@ -88,13 +97,15 @@ function buildWhatsAppMessage(m, type = 'auto') {
   const tpl = isOverdue
     ? (State.settings.msg_template_overdue || '')
     : (State.settings.msg_template_due_soon || '');
+  const payLink = (m.paymentLink || State.settings.default_payment_link || 'https://procondominios.com.br').trim();
 
   return tpl
     .replace(/\{nome\}/g, m.fullName || 'Gestor')
     .replace(/\{plano\}/g, getPlanLabel(m.planId))
     .replace(/\{valor\}/g, Number(m.monthlyFee || 0).toFixed(2).replace('.', ','))
     .replace(/\{vencimento\}/g, formatBrDate(m.dueDate))
-    .replace(/\{dias\}/g, String(Math.max(0, days)));
+    .replace(/\{dias\}/g, String(Math.max(0, days)))
+    .replace(/\{link_pagamento\}/g, payLink);
 }
 
 function cleanPhoneBR(phone) {
@@ -164,19 +175,21 @@ async function loadDashboard() {
   render();
 }
 
-async function toggleCascadePause(managerId, pause) {
+async function toggleCascadePause(managerId, pause, skipConfirm = false, customReason = '') {
   const m = State.managers.find(x => x.id === managerId);
-  if (!m) return;
+  if (!m) return false;
   const affected = Number(m.residentCount || 0) + Number(m.teamCount || 0);
-  const actionLabel = pause
-    ? `PAUSAR o acesso de ${m.fullName}?\n\nIsso suspenderá automaticamente ${m.teamCount} membro(s) da equipe e ${m.residentCount} morador(es) (${affected} acessos em cascata).`
-    : `REATIVAR o acesso de ${m.fullName} e liberar ${affected} acesso(s) de equipe/moradores?`;
 
-  if (!confirm(actionLabel)) return;
+  if (!skipConfirm) {
+    const actionLabel = pause
+      ? `PAUSAR o acesso de ${m.fullName}?\n\nIsso suspenderá automaticamente ${m.teamCount} membro(s) da equipe e ${m.residentCount} morador(es) (${affected} acessos em cascata).`
+      : `REATIVAR o acesso de ${m.fullName} e liberar ${affected} acesso(s) de equipe/moradores?`;
+    if (!confirm(actionLabel)) return false;
+  }
 
-  const reason = pause
+  const reason = customReason || (pause && !skipConfirm
     ? (prompt('Motivo da suspensão (exibido ao gestor ao tentar logar):', 'Acesso suspenso por pendência financeira. Entre em contato com o suporte ProCondomínios.') || '')
-    : '';
+    : (pause ? 'Suspensão automática por atraso na assinatura.' : ''));
 
   State.loading = true;
   render();
@@ -189,16 +202,19 @@ async function toggleCascadePause(managerId, pause) {
 
   if (error || !data?.ok) {
     showToast('Erro ao atualizar acesso: ' + (error?.message || data?.error || 'Falha'));
-    return;
+    return false;
   }
-  showToast(pause ? 'Acesso pausado em cascata (Gestor + Equipe + Moradores).' : 'Acesso reativado em cascata!');
-  await loadDashboard();
+  if (!skipConfirm) {
+    showToast(pause ? 'Acesso pausado em cascata (Gestor + Equipe + Moradores).' : 'Acesso reativado em cascata!');
+    await loadDashboard();
+  }
+  return true;
 }
 
 async function registerPayment30Days(managerId) {
   const m = State.managers.find(x => x.id === managerId);
   if (!m) return;
-  const baseDate = m.dueDate && daysUntil(m.dueDate) > 0 ? new Date(m.dueDate + 'T00:00:00') : new Date();
+  const baseDate = m.dueDate && daysUntil(m.dueDate) > 0 ? new Date(String(m.dueDate).slice(0, 10) + 'T00:00:00') : new Date();
   baseDate.setDate(baseDate.getDate() + 30);
   const nextIso = baseDate.toISOString().slice(0, 10);
 
@@ -215,7 +231,8 @@ async function registerPayment30Days(managerId) {
     p_due_date: nextIso,
     p_billing_status: 'Em dia',
     p_phone: m.phone || '',
-    p_reactivate: true
+    p_reactivate: true,
+    p_payment_link: m.paymentLink || ''
   });
   State.loading = false;
 
@@ -243,6 +260,7 @@ async function saveEditModal(e) {
   const dueDate = document.getElementById('editDue').value;
   const status = document.getElementById('editStatus').value;
   const phone = document.getElementById('editPhone').value.trim();
+  const paymentLink = document.getElementById('editPayLink').value.trim();
 
   State.loading = true;
   render();
@@ -253,7 +271,8 @@ async function saveEditModal(e) {
     p_due_date: dueDate,
     p_billing_status: status,
     p_phone: phone,
-    p_reactivate: status === 'Em dia'
+    p_reactivate: status === 'Em dia' || status === 'Trial',
+    p_payment_link: paymentLink
   });
   State.loading = false;
   State.modal = null;
@@ -266,7 +285,20 @@ async function saveEditModal(e) {
   await loadDashboard();
 }
 
-async function sendWhatsAppBilling(managerId, silent = false) {
+async function openSupportImpersonate(managerId) {
+  State.loading = true;
+  render();
+  const { data, error } = await getSb().rpc('superadmin_impersonate_manager', { p_manager_id: managerId });
+  State.loading = false;
+  if (error || !data?.ok) {
+    showToast('Erro ao abrir modo suporte: ' + (error?.message || data?.error || 'Falha'));
+    return;
+  }
+  State.supportModal = data;
+  render();
+}
+
+async function sendWhatsAppBilling(managerId, silent = false, forceType = 'auto') {
   const m = State.managers.find(x => x.id === managerId);
   if (!m) return { ok: false, error: 'Gestor não encontrado' };
   const waPhone = cleanPhoneBR(m.phone);
@@ -275,12 +307,11 @@ async function sendWhatsAppBilling(managerId, silent = false) {
     return { ok: false, error: 'Sem telefone' };
   }
 
-  const msg = buildWhatsAppMessage(m, 'auto');
+  const msg = buildWhatsAppMessage(m, forceType);
   const apiUrl = String(State.settings.whatsapp_api_url || '').trim();
   const apiToken = String(State.settings.whatsapp_api_token || '').trim();
 
   if (apiUrl) {
-    // Disparo automático via API configurada (Evolution API / Z-API / Meta / Webhook)
     try {
       const resp = await fetch(apiUrl, {
         method: 'POST',
@@ -319,7 +350,6 @@ async function sendWhatsAppBilling(managerId, silent = false) {
       return { ok: false, error: err.message };
     }
   } else {
-    // Fallback manual via wa.me (enquanto não há API configurada)
     const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
     if (!silent) window.open(waUrl, '_blank', 'noopener');
     await getSb().rpc('superadmin_log_notification', {
@@ -345,6 +375,9 @@ async function saveWhatsAppSettings(e) {
     whatsapp_instance: document.getElementById('waInstance').value.trim(),
     notify_days_before: Number(document.getElementById('waDaysBefore').value || 3),
     auto_pause_overdue_days: Number(document.getElementById('waAutoPauseDays').value || 0),
+    trial_days: Number(document.getElementById('waTrialDays').value || 14),
+    default_payment_link: document.getElementById('waDefaultPayLink').value.trim(),
+    webhook_secret: document.getElementById('waWebhookSecret').value.trim(),
     msg_template_due_soon: document.getElementById('waTplSoon').value,
     msg_template_overdue: document.getElementById('waTplOverdue').value,
     updated_at: new Date().toISOString()
@@ -359,38 +392,64 @@ async function saveWhatsAppSettings(e) {
     return;
   }
   State.settings = { ...State.settings, ...payload };
-  showToast('Configurações de automação WhatsApp salvas!');
+  showToast('Configurações de automação, Trial e Webhook salvas!');
 }
 
 async function runAutoBillingSweep() {
   const notifyDays = Number(State.settings.notify_days_before ?? 3);
+  const autoPauseDays = Number(State.settings.auto_pause_overdue_days ?? 0);
+  const hasApi = Boolean(String(State.settings.whatsapp_api_url || '').trim());
+
+  let autoPaused = 0;
+  let notified = 0;
+  let failed = 0;
+
+  // 1. Régua D+X: Auto-suspensão programada para vencidos há >= autoPauseDays
+  if (autoPauseDays > 0) {
+    const toPause = State.managers.filter(m => !m.accessPaused && daysUntil(m.dueDate) <= -autoPauseDays);
+    for (const m of toPause) {
+      const ok = await toggleCascadePause(m.id, true, true, `Suspensão automática após ${autoPauseDays} dia(s) de atraso.`);
+      if (ok) autoPaused++;
+    }
+  }
+
+  // 2. Régua D-3 / D+0 / D+5: Disparo WhatsApp via API para elegíveis com telefone
   const eligible = State.managers.filter(m => {
     const d = daysUntil(m.dueDate);
     return (d <= notifyDays || m.billingStatus === 'Em débito') && cleanPhoneBR(m.phone);
   });
 
-  if (eligible.length === 0) {
-    showToast('Nenhum gestor com vencimento próximo ou em débito possui telefone cadastrado.');
+  if (eligible.length === 0 && autoPaused === 0) {
+    showToast('Nenhum gestor elegível na régua D-3/D+0/D+5 neste momento.');
     return;
   }
 
-  const hasApi = Boolean(String(State.settings.whatsapp_api_url || '').trim());
-  if (!hasApi) {
-    showToast(`API WhatsApp não configurada. ${eligible.length} gestor(es) na fila abaixo para envio manual via wa.me.`);
-    return;
+  if (hasApi) {
+    for (const m of eligible) {
+      const res = await sendWhatsAppBilling(m.id, true);
+      if (res.ok) notified++;
+      else failed++;
+    }
   }
 
-  State.loading = true;
-  render();
-  let sent = 0;
-  let failed = 0;
-  for (const m of eligible) {
-    const res = await sendWhatsAppBilling(m.id, true);
-    if (res.ok) sent++;
-    else failed++;
+  showToast(`Régua executada: ${autoPaused} auto-pausado(s) · ${hasApi ? `${notified} WhatsApp(s) via API (${failed} falhas)` : `${eligible.length} na fila manual wa.me`}.`);
+  await loadDashboard();
+}
+
+async function simulatePaymentWebhook() {
+  const emailOrCpf = prompt('Informe o E-mail ou CPF do gestor para simular confirmação automática de pagamento (Pix/Asaas):');
+  if (!emailOrCpf) return;
+  const secret = State.settings.webhook_secret || 'pc_wh_troque_esta_chave';
+  const { data, error } = await getSb().rpc('webhook_confirm_payment', {
+    p_secret: secret,
+    p_identifier: emailOrCpf.trim(),
+    p_days: 30
+  });
+  if (error || !data?.ok) {
+    showToast('Erro no Webhook: ' + (error?.message || data?.error || 'Falha'));
+    return;
   }
-  State.loading = false;
-  showToast(`Varredura concluída: ${sent} enviado(s) via API, ${failed} falha(s).`);
+  showToast(`Webhook OK! Baixa automática +30d aplicada (novo vencimento: ${formatBrDate(data.newDueDate)}).`);
   await loadDashboard();
 }
 
@@ -454,10 +513,11 @@ function renderLogin() {
 function renderClientesTab() {
   const total = State.managers.length;
   const pausados = State.managers.filter(m => m.accessPaused).length;
+  const trial = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'trial').length;
   const debito = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'debito').length;
   const venceBreve = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'vence_breve').length;
   const emDia = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'em_dia').length;
-  const mrr = State.managers.filter(m => !m.accessPaused).reduce((acc, m) => acc + Number(m.monthlyFee || 0), 0);
+  const mrr = State.managers.filter(m => !m.accessPaused && m.billingStatus !== 'Trial').reduce((acc, m) => acc + Number(m.monthlyFee || 0), 0);
   const pausedImpacted = State.managers.filter(m => m.accessPaused).reduce((acc, m) => acc + Number(m.residentCount || 0) + Number(m.teamCount || 0), 0);
 
   const q = State.search.trim().toLowerCase();
@@ -473,7 +533,7 @@ function renderClientesTab() {
       <div class="kpi-card">
         <div class="kpi-label">Total de Gestores</div>
         <div class="kpi-value">${total}</div>
-        <div class="kpi-sub">${emDia} em dia · ${venceBreve} vencendo em breve</div>
+        <div class="kpi-sub">${emDia} em dia · ${trial} em Trial · ${venceBreve} vencendo</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Em Débito / Atraso</div>
@@ -486,9 +546,9 @@ function renderClientesTab() {
         <div class="kpi-sub">${pausedImpacted} moradores/equipe suspensos em cascata</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">MRR Ativo Estimado</div>
+        <div class="kpi-label">MRR Ativo Confirmado</div>
         <div class="kpi-value" style="color:var(--green);">R$ ${mrr.toFixed(2).replace('.', ',')}</div>
-        <div class="kpi-sub">Receita mensal dos gestores ativos</div>
+        <div class="kpi-sub">Exclui contas em Trial e Pausadas</div>
       </div>
     </div>
 
@@ -496,6 +556,7 @@ function renderClientesTab() {
       <div class="toolbar">
         <div class="filter-pills">
           <button class="pill ${State.filter === 'todos' ? 'active' : ''}" onclick="State.filter='todos';render()">Todos (${total})</button>
+          <button class="pill ${State.filter === 'trial' ? 'active' : ''}" onclick="State.filter='trial';render()">🧪 Trial (${trial})</button>
           <button class="pill ${State.filter === 'em_dia' ? 'active' : ''}" onclick="State.filter='em_dia';render()">Em dia (${emDia})</button>
           <button class="pill ${State.filter === 'vence_breve' ? 'active' : ''}" onclick="State.filter='vence_breve';render()">Vence em breve (${venceBreve})</button>
           <button class="pill ${State.filter === 'debito' ? 'active' : ''}" onclick="State.filter='debito';render()">Em débito (${debito})</button>
@@ -509,7 +570,7 @@ function renderClientesTab() {
           <thead>
             <tr>
               <th>Gestor / Contato</th>
-              <th>Plano & Valor</th>
+              <th>Plano & Limites</th>
               <th>Vencimento</th>
               <th>Escopo em Cascata</th>
               <th>Status</th>
@@ -520,13 +581,18 @@ function renderClientesTab() {
             ${filtered.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:28px;">Nenhum gestor encontrado neste filtro.</td></tr>` : filtered.map(m => {
               const days = daysUntil(m.dueDate);
               const cat = getManagerCategory(m);
+              const pCfg = getPlanConfig(m.planId);
+              const condoLimitHit = Number(m.condoCount || 0) >= pCfg.maxCondos;
+              const unitLimitHit = Number(m.residentCount || 0) >= pCfg.maxUnits;
               const statusBadge = m.accessPaused
                 ? `<span class="badge badge-red">⏸️ Pausado (Cascata)</span>`
                 : cat === 'debito'
                   ? `<span class="badge badge-red">⚠️ Em débito</span>`
-                  : cat === 'vence_breve'
-                    ? `<span class="badge badge-amber">⏳ Vence em ${days}d</span>`
-                    : `<span class="badge badge-green">✅ Em dia</span>`;
+                  : cat === 'trial'
+                    ? `<span class="badge" style="background:#dbeafe;color:#1e40af;">🧪 Trial (${Math.max(0, days)}d)</span>`
+                    : cat === 'vence_breve'
+                      ? `<span class="badge badge-amber">⏳ Vence em ${days}d</span>`
+                      : `<span class="badge badge-green">✅ Em dia</span>`;
               const dueHint = days < 0
                 ? `<span style="color:#dc2626;font-weight:700;">${Math.abs(days)}d em atraso</span>`
                 : days === 0
@@ -541,8 +607,10 @@ function renderClientesTab() {
                     <div style="font-size:12px;color:#475569;">📱 ${escapeHtml(m.phone || 'Sem WhatsApp')}</div>
                   </td>
                   <td>
-                    <div style="font-weight:700;">${escapeHtml(getPlanLabel(m.planId))}</div>
-                    <div style="font-size:12px;color:#475569;">R$ ${Number(m.monthlyFee || 0).toFixed(2).replace('.', ',')} / mês</div>
+                    <div style="font-weight:700;">${escapeHtml(pCfg.name)} · R$ ${Number(m.monthlyFee || 0).toFixed(2).replace('.', ',')}</div>
+                    <div style="font-size:11.5px;color:${condoLimitHit || unitLimitHit ? '#dc2626' : '#64748b'};font-weight:${condoLimitHit || unitLimitHit ? '700' : '500'};">
+                      Cond.: ${m.condoCount || 0}/${pCfg.maxCondos > 9999 ? '∞' : pCfg.maxCondos} · Unid.: ${m.residentCount || 0}/${pCfg.maxUnits > 9999 ? '∞' : pCfg.maxUnits}
+                    </div>
                   </td>
                   <td>
                     <div style="font-weight:600;">${formatBrDate(m.dueDate)}</div>
@@ -559,7 +627,8 @@ function renderClientesTab() {
                         : `<button class="btn btn-danger btn-sm" onclick="toggleCascadePause('${m.id}', true)">⏸ Pausar</button>`}
                       <button class="btn btn-primary btn-sm" onclick="registerPayment30Days('${m.id}')">💳 Baixa +30d</button>
                       <button class="btn btn-amber btn-sm" onclick="sendWhatsAppBilling('${m.id}')">📲 Cobrar</button>
-                      <button class="btn btn-outline btn-sm" onclick="openEditModal('${m.id}')">✏️ Editar</button>
+                      <button class="btn btn-outline btn-sm" onclick="openSupportImpersonate('${m.id}')">👁️ Suporte</button>
+                      <button class="btn btn-outline btn-sm" onclick="openEditModal('${m.id}')">✏️</button>
                     </div>
                   </td>
                 </tr>
@@ -575,6 +644,7 @@ function renderClientesTab() {
 function renderWhatsAppTab() {
   const s = State.settings;
   const notifyDays = Number(s.notify_days_before ?? 3);
+  const cfgUrl = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.SUPABASE_URL) || '';
   const queue = State.managers.filter(m => {
     const d = daysUntil(m.dueDate);
     return d <= notifyDays || m.billingStatus === 'Em débito';
@@ -583,13 +653,13 @@ function renderWhatsAppTab() {
   return `
     <div class="grid-2">
       <div class="card">
-        <h3 style="font-size:16px;font-weight:800;margin-bottom:6px;">🔌 Integração API do WhatsApp</h3>
+        <h3 style="font-size:16px;font-weight:800;margin-bottom:6px;">🔌 API WhatsApp, Régua D-3/D+0/D+5 & Webhook Pagamento</h3>
         <p style="font-size:12.5px;color:#64748b;margin-bottom:14px;">
-          Deixe configurado para disparo automático quando o plano estiver perto do vencimento. Enquanto não houver API, o botão <strong>Cobrar</strong> usa <code>wa.me</code> automaticamente.
+          Configure sua API do WhatsApp e o Webhook de confirmação Pix/Asaas/Stripe para baixa automática.
         </p>
         <form onsubmit="saveWhatsAppSettings(event)">
           <div class="form-group">
-            <label class="form-label">Provedor / Gateway</label>
+            <label class="form-label">Provedor / Gateway WhatsApp</label>
             <select id="waProvider" class="input">
               <option value="evolution" ${s.whatsapp_provider === 'evolution' ? 'selected' : ''}>Evolution API (WhatsApp Web)</option>
               <option value="zapi" ${s.whatsapp_provider === 'zapi' ? 'selected' : ''}>Z-API</option>
@@ -598,7 +668,7 @@ function renderWhatsAppTab() {
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">URL do Endpoint (POST JSON)</label>
+            <label class="form-label">URL do Endpoint WhatsApp (POST JSON)</label>
             <input id="waApiUrl" class="input" placeholder="https://sua-api.com/message/sendText/instancia" value="${escapeHtml(s.whatsapp_api_url || '')}" />
           </div>
           <div class="grid-2" style="gap:10px;">
@@ -613,16 +683,30 @@ function renderWhatsAppTab() {
           </div>
           <div class="grid-2" style="gap:10px;">
             <div class="form-group">
-              <label class="form-label">Avisar quantos dias antes?</label>
+              <label class="form-label">Régua D-N (avisar dias antes)</label>
               <input id="waDaysBefore" type="number" min="1" max="15" class="input" value="${Number(s.notify_days_before ?? 3)}" />
             </div>
             <div class="form-group">
               <label class="form-label">Auto-pausar após X dias vencido (0 = manual)</label>
-              <input id="waAutoPauseDays" type="number" min="0" max="60" class="input" value="${Number(s.auto_pause_overdue_days ?? 0)}" />
+              <input id="waAutoPauseDays" type="number" min="0" max="60" class="input" value="${Number(s.auto_pause_overdue_days ?? 5)}" />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Dias de Trial padrão (novos gestores)</label>
+              <input id="waTrialDays" type="number" min="1" max="30" class="input" value="${Number(s.trial_days ?? 14)}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Link de Pagamento / Pix padrão ({link_pagamento})</label>
+              <input id="waDefaultPayLink" class="input" placeholder="https://asaas.com/c/..." value="${escapeHtml(s.default_payment_link || '')}" />
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">Template · Vencimento Próximo (<code>{nome} {plano} {valor} {vencimento} {dias}</code>)</label>
+            <label class="form-label">Chave Secreta do Webhook de Pagamento (<code>webhook_confirm_payment</code>)</label>
+            <input id="waWebhookSecret" class="input" value="${escapeHtml(s.webhook_secret || '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Template · Vencimento Próximo (<code>{nome} {plano} {valor} {vencimento} {dias} {link_pagamento}</code>)</label>
             <textarea id="waTplSoon" rows="3">${escapeHtml(s.msg_template_due_soon || '')}</textarea>
           </div>
           <div class="form-group">
@@ -631,18 +715,24 @@ function renderWhatsAppTab() {
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary">💾 Salvar Configurações</button>
-            <button type="button" class="btn btn-outline" onclick="testWhatsAppWebhook()">🧪 Testar Webhook API</button>
+            <button type="button" class="btn btn-outline" onclick="testWhatsAppWebhook()">🧪 Testar API WhatsApp</button>
+            <button type="button" class="btn btn-success" onclick="simulatePaymentWebhook()">💳 Simular Webhook Pagamento</button>
           </div>
         </form>
+        <div style="margin-top:14px;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11.5px;color:#475569;">
+          <strong>Endpoint Webhook Pix/Asaas/Stripe:</strong><br/>
+          <code>POST ${escapeHtml(cfgUrl)}/rest/v1/rpc/webhook_confirm_payment</code><br/>
+          Body JSON: <code>{"p_secret":"${escapeHtml(s.webhook_secret || '')}","p_identifier":"email_ou_cpf","p_days":30}</code>
+        </div>
       </div>
 
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <div>
-            <h3 style="font-size:16px;font-weight:800;">⚡ Fila de Vencimentos (${queue.length})</h3>
-            <p style="font-size:12px;color:#64748b;">Gestores vencendo em até ${notifyDays} dia(s) ou já vencidos.</p>
+            <h3 style="font-size:16px;font-weight:800;">⚡ Fila da Régua (${queue.length})</h3>
+            <p style="font-size:12px;color:#64748b;">Vencendo em até ${notifyDays}d, vencidos ou elegíveis para auto-pausa (${Number(s.auto_pause_overdue_days ?? 5)}d).</p>
           </div>
-          <button class="btn btn-amber" onclick="runAutoBillingSweep()">🚀 Executar Varredura Agora</button>
+          <button class="btn btn-amber" onclick="runAutoBillingSweep()">🚀 Executar Régua Agora</button>
         </div>
 
         ${queue.length === 0 ? `<p style="font-size:13px;color:#64748b;">Nenhum gestor na régua de cobrança no momento.</p>` : queue.map(m => `
@@ -704,9 +794,9 @@ function renderEditModal() {
           <div class="form-group">
             <label class="form-label">Plano</label>
             <select id="editPlan" class="input">
-              <option value="essencial" ${m.planId === 'essencial' ? 'selected' : ''}>Essencial</option>
-              <option value="profissional" ${m.planId === 'profissional' ? 'selected' : ''}>Profissional</option>
-              <option value="administradora" ${m.planId === 'administradora' ? 'selected' : ''}>Administradora</option>
+              <option value="essencial" ${m.planId === 'essencial' ? 'selected' : ''}>Essencial (até 2 cond. / 150 unid.)</option>
+              <option value="profissional" ${m.planId === 'profissional' ? 'selected' : ''}>Profissional (até 8 cond. / 600 unid.)</option>
+              <option value="administradora" ${m.planId === 'administradora' ? 'selected' : ''}>Administradora (Ilimitado)</option>
               <option value="personalizado" ${m.planId === 'personalizado' ? 'selected' : ''}>Personalizado</option>
             </select>
           </div>
@@ -725,8 +815,8 @@ function renderEditModal() {
               <label class="form-label">Status Financeiro</label>
               <select id="editStatus" class="input">
                 <option value="Em dia" ${m.billingStatus === 'Em dia' ? 'selected' : ''}>Em dia</option>
-                <option value="Em débito" ${m.billingStatus === 'Em débito' ? 'selected' : ''}>Em débito</option>
                 <option value="Trial" ${m.billingStatus === 'Trial' ? 'selected' : ''}>Trial</option>
+                <option value="Em débito" ${m.billingStatus === 'Em débito' ? 'selected' : ''}>Em débito</option>
               </select>
             </div>
             <div class="form-group">
@@ -734,11 +824,62 @@ function renderEditModal() {
               <input id="editPhone" class="input" placeholder="5555999990000" value="${escapeHtml(m.phone || '')}" />
             </div>
           </div>
+          <div class="form-group">
+            <label class="form-label">Link de Pagamento / Pix Individual (opcional)</label>
+            <input id="editPayLink" class="input" placeholder="https://asaas.com/c/..." value="${escapeHtml(m.paymentLink || '')}" />
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
             <button type="button" class="btn btn-outline" onclick="State.modal=null;render()">Cancelar</button>
             <button type="submit" class="btn btn-primary">Salvar Alterações</button>
           </div>
         </form>
+      </div>
+    </div>
+  `;
+}
+
+function renderSupportModal() {
+  const s = State.supportModal;
+  if (!s) return '';
+  const mgr = s.manager || {};
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this){State.supportModal=null;render();}">
+      <div class="modal" style="max-width:760px;max-height:85vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div>
+            <h3 style="font-size:17px;font-weight:800;">👁️ Modo Suporte (Somente Leitura) · ${escapeHtml(mgr.fullName)}</h3>
+            <p style="font-size:12px;color:#64748b;">${escapeHtml(mgr.email)} · Plano ${escapeHtml(getPlanLabel(mgr.planId))} · Venc. ${formatBrDate(mgr.dueDate)}</p>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="State.supportModal=null;render()">Fechar</button>
+        </div>
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="kpi-card">
+            <div class="kpi-label">Condomínios (${(s.condos || []).length})</div>
+            <div style="font-size:12.5px;margin-top:6px;">
+              ${(s.condos || []).map(c => `<div>• <strong>${escapeHtml(c.name)}</strong> (${c.units} unid. · ${c.conformity ?? 100}%)</div>`).join('') || 'Nenhum condomínio.'}
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Últimas Vistorias (${(s.inspections || []).length})</div>
+            <div style="font-size:12.5px;margin-top:6px;">
+              ${(s.inspections || []).slice(0, 6).map(i => `<div>• ${escapeHtml(i.condoName)} — ${escapeHtml(i.type)} (${escapeHtml(i.status)})</div>`).join('') || 'Nenhuma vistoria.'}
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="kpi-card">
+            <div class="kpi-label">Chamados Recentes (${(s.tickets || []).length})</div>
+            <div style="font-size:12.5px;margin-top:6px;">
+              ${(s.tickets || []).slice(0, 8).map(t => `<div>• [${escapeHtml(t.status)}] <strong>${escapeHtml(t.title)}</strong> (${escapeHtml(t.condoName)})</div>`).join('') || 'Nenhum chamado.'}
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pendências Recentes (${(s.pendings || []).length})</div>
+            <div style="font-size:12.5px;margin-top:6px;">
+              ${(s.pendings || []).slice(0, 8).map(p => `<div>• [${escapeHtml(p.status)}] <strong>${escapeHtml(p.title)}</strong> (${escapeHtml(p.priority)})</div>`).join('') || 'Nenhuma pendência.'}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -761,7 +902,7 @@ function render() {
       </div>
       <div class="nav-tabs">
         <button class="nav-tab ${State.tab === 'clientes' ? 'active' : ''}" onclick="State.tab='clientes';render()">👥 Clientes & Assinaturas</button>
-        <button class="nav-tab ${State.tab === 'whatsapp' ? 'active' : ''}" onclick="State.tab='whatsapp';render()">📲 Automação WhatsApp</button>
+        <button class="nav-tab ${State.tab === 'whatsapp' ? 'active' : ''}" onclick="State.tab='whatsapp';render()">📲 Automação & Régua</button>
         <button class="nav-tab ${State.tab === 'historico' ? 'active' : ''}" onclick="State.tab='historico';render()">📜 Histórico</button>
         <button class="nav-tab" onclick="loadDashboard()">🔄 Atualizar</button>
         <a class="nav-tab" href="../index.html" style="text-decoration:none;">🏠 Plataforma</a>
@@ -773,6 +914,7 @@ function render() {
       ${State.tab === 'clientes' ? renderClientesTab() : State.tab === 'whatsapp' ? renderWhatsAppTab() : renderHistoricoTab()}
     </main>
     ${renderEditModal()}
+    ${renderSupportModal()}
     ${State.toast ? `<div class="toast">${escapeHtml(State.toast)}</div>` : ''}
   `;
 }

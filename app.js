@@ -410,6 +410,11 @@ async function handleUnifiedLoginSubmit(e) {
         role: 'Síndico / Gestor',
         email: prof.email || (identifier.includes('@') ? identifierLower : ''),
         phone: prof.phone || '',
+        planId: prof.plan_id || 'essencial',
+        monthlyFee: Number(prof.monthly_fee || 97),
+        dueDate: prof.due_date || '',
+        billingStatus: prof.billing_status || 'Em dia',
+        paymentLink: prof.payment_link || '',
         dateLabel: getTodayLabel()
       };
       AppState.db.session.isLoggedIn = true;
@@ -2069,23 +2074,77 @@ function renderResVistorias() {
 /* ==========================================================================
    VISÃO DO GESTOR / ADMINISTRADORA
    ========================================================================== */
+function getAdminPlanLimits() {
+  const admin = AppState.db.currentUser?.admin || {};
+  const planId = admin.planId || 'essencial';
+  const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
+  const found = plans.find(p => p.id === planId);
+  return {
+    planId,
+    name: found ? found.name : 'Essencial',
+    maxCondos: found && found.maxCondos ? found.maxCondos : 2,
+    maxUnits: found && found.maxUnits ? found.maxUnits : 150
+  };
+}
+
+function renderAdminBillingBanner() {
+  const admin = AppState.db.currentUser?.admin;
+  if (!admin || admin.isInspector || !admin.dueDate || AppState.billingBannerDismissed) return '';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(String(admin.dueDate).slice(0, 10) + 'T00:00:00');
+  if (Number.isNaN(due.getTime())) return '';
+  const days = Math.round((due - today) / (1000 * 60 * 60 * 24));
+  const isTrial = admin.billingStatus === 'Trial';
+
+  if (!isTrial && days > 3 && admin.billingStatus !== 'Em débito') return '';
+
+  const dueBr = String(admin.dueDate).slice(0, 10).split('-').reverse().join('/');
+  const waNum = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
+  const payUrl = admin.paymentLink || `https://wa.me/${waNum}?text=${encodeURIComponent(`Olá! Quero regularizar/renovar meu plano ${getAdminPlanLimits().name} no ProCondomínios (${admin.email || admin.fullName}).`)}`;
+  const isUrgent = days <= 0 || admin.billingStatus === 'Em débito';
+  const bg = isUrgent ? '#fef2f2' : isTrial ? '#eff6ff' : '#fffbeb';
+  const border = isUrgent ? '#fecaca' : isTrial ? '#bfdbfe' : '#fde68a';
+  const color = isUrgent ? '#991b1b' : isTrial ? '#1e40af' : '#92400e';
+
+  const msg = isUrgent
+    ? `⚠️ Sua assinatura (${getAdminPlanLimits().name}) ${days < 0 ? `venceu há ${Math.abs(days)} dia(s)` : 'vence hoje'} (${dueBr}). Regularize para evitar a suspensão automática.`
+    : isTrial
+      ? `🧪 Período de Teste (${getAdminPlanLimits().name}): restam ${days} dia(s) (até ${dueBr}).`
+      : `⏳ Aviso de vencimento: seu plano ${getAdminPlanLimits().name} vence em ${days} dia(s) (${dueBr}).`;
+
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border-radius:10px;background:${bg};border:1px solid ${border};color:${color};font-size:13px;">
+      <div style="font-weight:600;">${msg}</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <a href="${escapeAttr(payUrl)}" target="_blank" rel="noopener" class="btn-solid-sm" style="background:${isUrgent ? '#dc2626' : '#2563eb'};text-decoration:none;">💳 Regularizar Agora</a>
+        <button class="btn-outline-sm" onclick="AppState.billingBannerDismissed=true;renderAll();">Ocultar</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderAdminViewport() {
+  const banner = renderAdminBillingBanner();
+  let content = '';
   switch (AppState.adminScreen) {
-    case 'adm-dashboard': return renderAdmDashboard();
-    case 'adm-condominios': return hasAdminPermission('condominios') ? renderAdmCondominios() : renderAdmDashboard();
-    case 'adm-condominos': return hasAdminPermission('condominos') ? renderAdmCondominos() : renderAdmDashboard();
-    case 'adm-areas-comuns': return hasAdminPermission('espacos') ? renderAdmAreasComuns() : renderAdmDashboard();
-    case 'adm-emergencia': return hasAdminPermission('emergencia') ? renderAdmEmergencia() : renderAdmDashboard();
-    case 'adm-equipe': return hasAdminPermission('equipe') ? renderAdmEquipe() : renderAdmDashboard();
-    case 'adm-agenda': return hasAdminPermission('agenda') ? renderAdmAgenda() : renderAdmDashboard();
-    case 'adm-vistoria': return hasAdminPermission('vistoria') ? renderAdmVistoria() : renderAdmDashboard();
-    case 'adm-pendencias': return hasAdminPermission('pendencias') ? renderAdmPendencias() : renderAdmDashboard();
-    case 'adm-chamados': return hasAdminPermission('chamados') ? renderAdmChamados() : renderAdmDashboard();
-    case 'adm-documentos': return hasAdminPermission('documentos') ? renderAdmDocumentos() : renderAdmDashboard();
-    case 'adm-relatorio': return hasAdminPermission('relatorio') ? renderAdmRelatorio() : renderAdmDashboard();
-    case 'adm-qrcodes': return hasAdminPermission('qrcodes') ? renderAdmQRCodes() : renderAdmDashboard();
-    default: return renderAdmDashboard();
+    case 'adm-dashboard': content = renderAdmDashboard(); break;
+    case 'adm-condominios': content = hasAdminPermission('condominios') ? renderAdmCondominios() : renderAdmDashboard(); break;
+    case 'adm-condominos': content = hasAdminPermission('condominos') ? renderAdmCondominos() : renderAdmDashboard(); break;
+    case 'adm-areas-comuns': content = hasAdminPermission('espacos') ? renderAdmAreasComuns() : renderAdmDashboard(); break;
+    case 'adm-emergencia': content = hasAdminPermission('emergencia') ? renderAdmEmergencia() : renderAdmDashboard(); break;
+    case 'adm-equipe': content = hasAdminPermission('equipe') ? renderAdmEquipe() : renderAdmDashboard(); break;
+    case 'adm-agenda': content = hasAdminPermission('agenda') ? renderAdmAgenda() : renderAdmDashboard(); break;
+    case 'adm-vistoria': content = hasAdminPermission('vistoria') ? renderAdmVistoria() : renderAdmDashboard(); break;
+    case 'adm-pendencias': content = hasAdminPermission('pendencias') ? renderAdmPendencias() : renderAdmDashboard(); break;
+    case 'adm-chamados': content = hasAdminPermission('chamados') ? renderAdmChamados() : renderAdmDashboard(); break;
+    case 'adm-documentos': content = hasAdminPermission('documentos') ? renderAdmDocumentos() : renderAdmDashboard(); break;
+    case 'adm-relatorio': content = hasAdminPermission('relatorio') ? renderAdmRelatorio() : renderAdmDashboard(); break;
+    case 'adm-qrcodes': content = hasAdminPermission('qrcodes') ? renderAdmQRCodes() : renderAdmDashboard(); break;
+    default: content = renderAdmDashboard();
   }
+  return banner + content;
 }
 
 function renderAdminNewTicketAlertCard() {
@@ -6857,6 +6916,11 @@ function openNewCondoModal() {
 }
 
 function saveNewCondo() {
+  const limits = getAdminPlanLimits();
+  if ((AppState.db.condos || []).length >= limits.maxCondos) {
+    showToast(`Limite do plano ${limits.name} atingido (${limits.maxCondos} condomínios). Faça upgrade para adicionar mais.`);
+    return;
+  }
   const name = document.getElementById('newCondoName').value.trim();
   const city = document.getElementById('newCondoCity').value.trim() || 'Não informado';
   const units = parseInt(document.getElementById('newCondoUnits').value, 10) || 0;
@@ -6935,6 +6999,11 @@ function openNewResidentModal(defaultCondoId = '') {
 }
 
 async function saveNewResident() {
+  const limits = getAdminPlanLimits();
+  if ((AppState.db.residents || []).length >= limits.maxUnits) {
+    showToast(`Limite do plano ${limits.name} atingido (${limits.maxUnits} unidades/moradores). Faça upgrade para cadastrar mais.`);
+    return;
+  }
   const condoId = document.getElementById('newResCondo')?.value || '';
   const condo = AppState.db.condos.find(c => c.id === condoId);
   const fullName = document.getElementById('newResName')?.value.trim() || '';

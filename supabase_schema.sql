@@ -533,13 +533,14 @@ create policy "Anyone can upload condo-photos" on storage.objects
 alter table public.profiles
   add column if not exists plan_id text not null default 'essencial',
   add column if not exists monthly_fee numeric not null default 97,
-  add column if not exists due_date date not null default (current_date + interval '30 days')::date,
-  add column if not exists billing_status text not null default 'Em dia',
+  add column if not exists due_date date not null default (current_date + interval '14 days')::date,
+  add column if not exists billing_status text not null default 'Trial',
   add column if not exists access_paused boolean not null default false,
   add column if not exists paused_reason text not null default '',
+  add column if not exists payment_link text not null default '',
   add column if not exists last_notified_at timestamptz;
 
--- 2. Configurações da Plataforma (WhatsApp API, dias de antecedência, templates)
+-- 2. Configurações da Plataforma (WhatsApp API, dias de antecedência, templates, webhook pagamento)
 create table if not exists public.platform_settings (
   id text primary key default 'default',
   whatsapp_provider text not null default 'evolution',
@@ -547,11 +548,19 @@ create table if not exists public.platform_settings (
   whatsapp_api_token text not null default '',
   whatsapp_instance text not null default '',
   notify_days_before integer not null default 3,
-  auto_pause_overdue_days integer not null default 0,
-  msg_template_due_soon text not null default 'Olá {nome}! Seu plano *{plano}* no ProCondomínios (R$ {valor}) vence em {dias} dia(s) ({vencimento}). Mantenha sua assinatura em dia para evitar a suspensão automática do seu acesso e dos seus moradores.',
-  msg_template_overdue text not null default 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize para evitar ou reativar a suspensão em cascata da sua equipe e moradores.',
+  auto_pause_overdue_days integer not null default 5,
+  trial_days integer not null default 14,
+  default_payment_link text not null default '',
+  webhook_secret text not null default 'pc_wh_troque_esta_chave',
+  msg_template_due_soon text not null default 'Olá {nome}! Seu plano *{plano}* no ProCondomínios (R$ {valor}) vence em {dias} dia(s) ({vencimento}). Pague pelo link: {link_pagamento}',
+  msg_template_overdue text not null default 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize em {link_pagamento} para evitar ou reativar a suspensão em cascata da sua equipe e moradores.',
   updated_at timestamptz not null default now()
 );
+
+alter table public.platform_settings
+  add column if not exists trial_days integer not null default 14,
+  add column if not exists default_payment_link text not null default '',
+  add column if not exists webhook_secret text not null default 'pc_wh_troque_esta_chave';
 
 alter table public.platform_settings enable row level security;
 
@@ -807,7 +816,8 @@ create or replace function public.superadmin_update_manager_billing(
   p_due_date date,
   p_billing_status text,
   p_phone text default null,
-  p_reactivate boolean default false
+  p_reactivate boolean default false,
+  p_payment_link text default null
 )
 returns jsonb
 language plpgsql
@@ -831,6 +841,7 @@ begin
       due_date = coalesce(p_due_date, due_date),
       billing_status = coalesce(nullif(p_billing_status, ''), billing_status),
       phone = coalesce(p_phone, phone),
+      payment_link = coalesce(p_payment_link, payment_link),
       access_paused = case when p_reactivate then false else access_paused end,
       paused_reason = case when p_reactivate then '' else paused_reason end
   where id = p_manager_id
@@ -890,7 +901,99 @@ begin
 end;
 $$;
 
+-- Impersonate / Suporte em modo leitura (Super Admin inspeciona carteira do Gestor sem pedir senha)
+create or replace function public.superadmin_impersonate_manager(p_manager_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+  v_mgr public.profiles%rowtype;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+
+  select * into v_mgr from public.profiles where id = p_manager_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Gestor não encontrado.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'manager', jsonb_build_object(
+      'id', v_mgr.id, 'fullName', v_mgr.full_name, 'email', v_mgr.email,
+      'planId', v_mgr.plan_id, 'dueDate', v_mgr.due_date, 'billingStatus', v_mgr.billing_status
+    ),
+    'condos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'units', c.units, 'city', c.city, 'conformity', c.conformity)) from public.condos c where c.syndic_id = p_manager_id), '[]'::jsonb),
+    'tickets', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'status', t.status, 'priority', t.priority, 'condoName', t.condo_name, 'date', t.short_date) order by t.created_at desc) from (select * from public.tickets where syndic_id = p_manager_id order by created_at desc limit 20) t), '[]'::jsonb),
+    'pendings', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'status', p.status, 'priority', p.priority, 'condoName', p.condo_name, 'date', p.date) order by p.created_at desc) from (select * from public.pendings where syndic_id = p_manager_id order by created_at desc limit 20) p), '[]'::jsonb),
+    'inspections', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'condoName', i.condo_name, 'type', i.type, 'date', i.date, 'status', i.status) order by i.created_at desc) from (select * from public.inspections where syndic_id = p_manager_id order by created_at desc limit 15) i), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- Webhook de confirmação automática de pagamento (Pix / Asaas / Mercado Pago / Stripe)
+create or replace function public.webhook_confirm_payment(
+  p_secret text,
+  p_identifier text,
+  p_days integer default 30
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_expected_secret text;
+  v_mgr public.profiles%rowtype;
+  v_new_due date;
+begin
+  select webhook_secret into v_expected_secret from public.platform_settings where id = 'default';
+  if coalesce(v_expected_secret, '') = '' or p_secret <> v_expected_secret then
+    return jsonb_build_object('ok', false, 'error', 'Webhook secret inválido.');
+  end if;
+
+  select * into v_mgr
+  from public.profiles
+  where lower(email) = lower(trim(p_identifier))
+     or regexp_replace(cpf, '\D', '', 'g') = regexp_replace(p_identifier, '\D', '', 'g')
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Gestor não encontrado para identificador informado.');
+  end if;
+
+  v_new_due := (greatest(coalesce(v_mgr.due_date, current_date), current_date) + make_interval(days => greatest(1, coalesce(p_days, 30))))::date;
+
+  update public.profiles
+  set due_date = v_new_due,
+      billing_status = 'Em dia',
+      access_paused = false,
+      paused_reason = ''
+  where id = v_mgr.id;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    v_mgr.id,
+    v_mgr.full_name,
+    'payment',
+    format('Baixa automática via Webhook (%s dias). Novo vencimento: %s.', p_days, v_new_due)
+  );
+
+  return jsonb_build_object('ok', true, 'managerId', v_mgr.id, 'newDueDate', v_new_due);
+end;
+$$;
+
 grant execute on function public.superadmin_list_managers() to authenticated;
 grant execute on function public.superadmin_toggle_manager_access(uuid, boolean, text) to authenticated;
-grant execute on function public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean) to authenticated;
+grant execute on function public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean, text) to authenticated;
 grant execute on function public.superadmin_log_notification(uuid, text, text) to authenticated;
+grant execute on function public.superadmin_impersonate_manager(uuid) to authenticated;
+grant execute on function public.webhook_confirm_payment(text, text, integer) to anon, authenticated;
