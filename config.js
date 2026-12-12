@@ -10,8 +10,8 @@ window.CONDOGEST_CONFIG = {
       id: 'essencial',
       name: 'Essencial',
       subtitle: 'Para síndicos em início de carteira',
-      monthlyPrice: 97,
-      annualPrice: 79,
+      monthlyPrice: 447,
+      annualPrice: 357,
       popular: false,
       features: [
         'Até 2 condomínios ativos',
@@ -26,8 +26,8 @@ window.CONDOGEST_CONFIG = {
       id: 'profissional',
       name: 'Profissional',
       subtitle: 'Ideal para o Síndico Profissional',
-      monthlyPrice: 197,
-      annualPrice: 159,
+      monthlyPrice: 1497,
+      annualPrice: 1197,
       popular: true,
       features: [
         'Até 8 condomínios ativos',
@@ -43,8 +43,8 @@ window.CONDOGEST_CONFIG = {
       id: 'administradora',
       name: 'Administradora',
       subtitle: 'Para grandes carteiras e empresas',
-      monthlyPrice: 347,
-      annualPrice: 279,
+      monthlyPrice: 2497,
+      annualPrice: 1997,
       popular: false,
       features: [
         'Condomínios ilimitados',
