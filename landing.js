@@ -243,28 +243,52 @@ function renderLandingTourMockup() {
     return `
       <div class="lp-tour-panel">
         <div class="lp-tour-info">
-          <span class="lp-badge-green">Portal do Condômino</span>
+          <span class="lp-badge-green">🏠 Portal do Condômino</span>
           <h3>Autonomia para o morador, zero ruído para você</h3>
-          <p>Cada condômino acessa exclusivamente os dados da sua unidade com CPF e senha cadastrados por você ou importados em lote.</p>
-          <ul class="lp-check-list">
-            <li>✓ Mural de avisos e comunicados oficiais em tempo real</li>
-            <li>✓ Abertura de chamados com foto e acompanhamento de status</li>
-            <li>✓ Reserva de salão de festas, churrasqueira e quadra</li>
-            <li>✓ Acesso a atas, regulamento interno e comunicados oficiais</li>
+          <p>Cada condômino acessa exclusivamente os dados da sua unidade pelo celular ou computador usando apenas CPF e senha cadastrados por você.</p>
+          <ul class="lp-check-list lp-check-list-pro">
+            <li><span class="lp-chk-icon green">✓</span><span>Mural de avisos e comunicados oficiais em tempo real</span></li>
+            <li><span class="lp-chk-icon green">✓</span><span>Abertura de chamados com foto e acompanhamento de status</span></li>
+            <li><span class="lp-chk-icon green">✓</span><span>Reserva de áreas comuns por turnos (Manhã, Tarde, Noite ou Dia inteiro)</span></li>
+            <li><span class="lp-chk-icon green">✓</span><span>Acesso a atas, regulamento interno e contatos de emergência</span></li>
           </ul>
+          <div class="lp-tour-cta-row">
+            <button class="lp-btn-emerald" onclick="openPortalFromLanding('resident', 'login')">Simular Portal do Morador →</button>
+          </div>
         </div>
-        <div class="lp-tour-screen">
-          <div class="lp-mock-bar"><span></span><span></span><span></span><small>Portal do Condômino · ProCondominios</small></div>
+        <div class="lp-tour-screen lp-tour-screen-pro">
+          <div class="lp-mock-bar">
+            <div class="lp-mock-dots"><span></span><span></span><span></span></div>
+            <small>Portal do Condômino · procondominios.com.br</small>
+          </div>
           <div class="lp-mock-body">
-            <div class="lp-mock-alert">📢 Novo comunicado publicado pela gestão</div>
-            <div class="lp-mock-grid-3">
-              <div class="lp-mock-tile">📁 Documentos</div>
-              <div class="lp-mock-tile">📅 Reservas</div>
-              <div class="lp-mock-tile">🔧 Chamados</div>
+            <div class="lp-mock-user-strip">
+              <div>
+                <strong>Olá, Mariana Silva</strong>
+                <small>Residencial Solar · Apto 402</small>
+              </div>
+              <span class="lp-pill-green">● Online</span>
             </div>
-            <div class="lp-mock-card">
-              <strong>#CH-1042 · Iluminação do hall</strong>
-              <span>Status: Em andamento · Foto anexada 📷</span>
+            <div class="lp-mock-alert">📢 <strong>Comunicado:</strong> Manutenção dos elevadores neste sábado (09h–12h)</div>
+            <div class="lp-mock-grid-4">
+              <div class="lp-mock-tile"><span>🔧</span>Chamados</div>
+              <div class="lp-mock-tile"><span>📅</span>Reservas</div>
+              <div class="lp-mock-tile"><span>📁</span>Documentos</div>
+              <div class="lp-mock-tile"><span>🚨</span>Emergência</div>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex">
+              <div>
+                <strong>#CH-1042 · Iluminação do hall</strong>
+                <span>Status: Em andamento · Foto anexada 📷</span>
+              </div>
+              <span class="lp-tag-amber">Em análise</span>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex">
+              <div>
+                <strong>🎉 Reserva · Salão de Festas</strong>
+                <span>25/12/2026 · 🌅 Turno Manhã (08h às 12h)</span>
+              </div>
+              <span class="lp-tag-green">Confirmada</span>
             </div>
           </div>
         </div>
@@ -276,27 +300,47 @@ function renderLandingTourMockup() {
     return `
       <div class="lp-tour-panel">
         <div class="lp-tour-info">
-          <span class="lp-badge-blue">Vistorias & Laudos PDF</span>
-          <h3>Checklists em campo com fotos e relatório em 1 clique</h3>
+          <span class="lp-badge-blue">📋 Vistorias & Laudos PDF</span>
+          <h3>Checklists em campo com fotos e relatório A4 em 1 clique</h3>
           <p>Execute vistorias pelo celular ou notebook, anexe fotos das áreas comuns e gere automaticamente pendências e laudos técnicos em PDF.</p>
-          <ul class="lp-check-list">
-            <li>✓ Índice de conformidade calculado automaticamente</li>
-            <li>✓ Itens não marcados viram pendências na hora</li>
-            <li>✓ Fotos comprimidas e organizadas por ambiente</li>
-            <li>✓ Exportação direta para PDF para assembleias e histórico</li>
+          <ul class="lp-check-list lp-check-list-pro">
+            <li><span class="lp-chk-icon blue">✓</span><span>Índice de conformidade (%) calculado automaticamente</span></li>
+            <li><span class="lp-chk-icon blue">✓</span><span>Itens reprovados viram pendências na hora com prioridade</span></li>
+            <li><span class="lp-chk-icon blue">✓</span><span>Fotos organizadas por ambiente com legenda técnica</span></li>
+            <li><span class="lp-chk-icon blue">✓</span><span>Exportação direta em PDF A4 pronto para assembleias</span></li>
           </ul>
+          <div class="lp-tour-cta-row">
+            <button class="lp-btn-emerald" onclick="scrollToLandingSection('lp-planos')">Ver Planos com Vistorias →</button>
+          </div>
         </div>
-        <div class="lp-tour-screen">
-          <div class="lp-mock-bar"><span></span><span></span><span></span><small>Relatório de Vistoria · ProCondominios</small></div>
+        <div class="lp-tour-screen lp-tour-screen-pro">
+          <div class="lp-mock-bar">
+            <div class="lp-mock-dots"><span></span><span></span><span></span></div>
+            <small>Laudo Técnico de Vistoria · ProCondomínios</small>
+          </div>
           <div class="lp-mock-body">
             <div class="lp-mock-kpis">
               <div><small>Verificados</small><strong>4 / 5</strong></div>
               <div><small>Conformidade</small><strong style="color:#10b981;">80%</strong></div>
-              <div><small>Pendências</small><strong style="color:#f59e0b;">1</strong></div>
+              <div><small>Pendências</small><strong style="color:#f59e0b;">1 gerada</strong></div>
             </div>
-            <div class="lp-mock-card">
-              <strong>✓ Hall de entrada · ✓ Elevadores · ✓ Piscina</strong>
-              <span>⚠️ Garagem: Lâmpada queimada (Foto anexada)</span>
+            <div class="lp-mock-progress-wrap">
+              <div class="lp-mock-progress-head"><span>Índice de Conformidade</span><strong>80%</strong></div>
+              <div class="lp-mock-progress-bar"><div style="width:80%;"></div></div>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex">
+              <div>
+                <strong>✓ Hall de entrada · ✓ Elevadores · ✓ Piscina</strong>
+                <span>3 ambientes aprovados sem ressalvas</span>
+              </div>
+              <span class="lp-tag-green">Conforme</span>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex" style="border-color:#fecaca;background:#fef2f2;">
+              <div>
+                <strong style="color:#991b1b;">⚠️ Garagem G1: Lâmpada queimada</strong>
+                <span style="color:#b91c1c;">Foto anexada · Pendência #PND-88 criada</span>
+              </div>
+              <span class="lp-tag-blue">📄 PDF A4</span>
             </div>
           </div>
         </div>
@@ -307,27 +351,53 @@ function renderLandingTourMockup() {
   return `
     <div class="lp-tour-panel">
       <div class="lp-tour-info">
-        <span class="lp-badge-blue">Painel do Síndico Profissional</span>
+        <span class="lp-badge-blue">🏢 Painel do Síndico Profissional</span>
         <h3>Todos os seus condomínios em um único painel executivo</h3>
         <p>Gerencie múltiplos condomínios, importe centenas de moradores via Excel/CSV com um clique e acompanhe chamados, vistorias e pendências em tempo real.</p>
-        <ul class="lp-check-list">
-          <li>✓ Multi-condomínios isolados e organizados na nuvem</li>
-          <li>✓ Importação em lote de moradores (Excel, CSV ou texto)</li>
-          <li>✓ Central de chamados com fotos enviadas pelos moradores</li>
-          <li>✓ Agenda de vistorias e controle completo de pendências</li>
+        <ul class="lp-check-list lp-check-list-pro">
+          <li><span class="lp-chk-icon blue">✓</span><span>Multi-condomínios isolados e organizados na nuvem</span></li>
+          <li><span class="lp-chk-icon blue">✓</span><span>Importação em lote de moradores (Excel, CSV ou texto)</span></li>
+          <li><span class="lp-chk-icon blue">✓</span><span>Central de chamados com direcionamento direto ao WhatsApp</span></li>
+          <li><span class="lp-chk-icon blue">✓</span><span>Agenda de vistorias, equipe de campo e controle de pendências</span></li>
         </ul>
+        <div class="lp-tour-cta-row">
+          <button class="lp-btn-emerald" onclick="openPortalFromLanding('admin', 'login')">Acessar Painel do Gestor →</button>
+        </div>
       </div>
-      <div class="lp-tour-screen">
-        <div class="lp-mock-bar"><span></span><span></span><span></span><small>Painel do Síndico · ProCondominios</small></div>
-        <div class="lp-mock-body">
-          <div class="lp-mock-kpis">
-            <div><small>Condomínios</small><strong>8</strong></div>
-            <div><small>Condôminos</small><strong>480</strong></div>
-            <div><small>Chamados</small><strong style="color:#2563eb;">3 ativos</strong></div>
-          </div>
-          <div class="lp-mock-card">
-            <strong>📥 Importação em lote concluída</strong>
-            <span>120 moradores cadastrados · Senha inicial gerada</span>
+      <div class="lp-tour-screen lp-tour-screen-pro">
+        <div class="lp-mock-bar">
+          <div class="lp-mock-dots"><span></span><span></span><span></span></div>
+          <small>Painel Executivo · ProCondomínios</small>
+        </div>
+        <div class="lp-mock-shell">
+          <aside class="lp-mock-sidebar">
+            <div class="lp-mock-side-item active">📊 Dashboard</div>
+            <div class="lp-mock-side-item">🏢 Condomínios</div>
+            <div class="lp-mock-side-item">👥 Moradores</div>
+            <div class="lp-mock-side-item">📋 Vistorias</div>
+            <div class="lp-mock-side-item">🔧 Chamados</div>
+            <div class="lp-mock-side-item">📄 Relatórios PDF</div>
+          </aside>
+          <div class="lp-mock-body" style="flex:1;">
+            <div class="lp-mock-kpis">
+              <div><small>Condomínios</small><strong>8</strong></div>
+              <div><small>Condôminos</small><strong>480</strong></div>
+              <div><small>Chamados</small><strong style="color:#2563eb;">3 ativos</strong></div>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex" style="border-color:#fecaca;background:#fef2f2;">
+              <div>
+                <strong style="color:#991b1b;">🚨 #CH-1045 · Vazamento Garagem G1</strong>
+                <span style="color:#b91c1c;">Ed. Horizonte · Foto anexada</span>
+              </div>
+              <span class="lp-tag-green">📲 WhatsApp</span>
+            </div>
+            <div class="lp-mock-card lp-mock-card-flex">
+              <div>
+                <strong>📥 Importação em lote concluída</strong>
+                <span>120 moradores cadastrados · Senha inicial gerada</span>
+              </div>
+              <span class="lp-tag-blue">Concluído</span>
+            </div>
           </div>
         </div>
       </div>
