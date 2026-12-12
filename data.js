@@ -559,6 +559,19 @@ async function impersonateManagerCloud(managerId) {
   };
 }
 
+async function changeSyndicPasswordCloud(newPassword) {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+  const { data: userRes, error: authErr } = await sb.auth.updateUser({ password: newPassword });
+  if (authErr) return { ok: false, error: authErr.message };
+  const uid = userRes?.user?.id;
+  if (uid) {
+    const { error: profErr } = await sb.from('profiles').update({ must_change_password: false }).eq('id', uid);
+    if (profErr) return { ok: false, error: profErr.message };
+  }
+  return { ok: true };
+}
+
 async function logoutCloud() {
   const sb = getSupabaseClient();
   if (!sb) return;
@@ -580,6 +593,7 @@ window.CondoCloud = {
   loginSyndicCloud,
   fetchSyndicWorkspaceCloud,
   impersonateManagerCloud,
+  changeSyndicPasswordCloud,
   loginResidentCloud,
   createResidentCloud,
   deleteResidentCloud,

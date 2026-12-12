@@ -538,6 +538,7 @@ alter table public.profiles
   add column if not exists access_paused boolean not null default false,
   add column if not exists paused_reason text not null default '',
   add column if not exists payment_link text not null default '',
+  add column if not exists must_change_password boolean not null default false,
   add column if not exists last_notified_at timestamptz;
 
 -- 2. Configurações da Plataforma (WhatsApp API, dias de antecedência, templates, webhook pagamento)
@@ -1005,11 +1006,64 @@ begin
 end;
 $$;
 
+create or replace function public.superadmin_reset_manager_password(
+  p_manager_id uuid,
+  p_temp_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, auth
+as $$
+declare
+  v_is_super boolean;
+  v_name text;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+
+  if length(coalesce(p_temp_password, '')) < 6 then
+    return jsonb_build_object('ok', false, 'error', 'A senha temporária deve ter pelo menos 6 caracteres.');
+  end if;
+
+  update auth.users
+  set encrypted_password = extensions.crypt(p_temp_password, extensions.gen_salt('bf')),
+      updated_at = now()
+  where id = p_manager_id;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Usuário não encontrado em auth.users.');
+  end if;
+
+  update public.profiles
+  set must_change_password = true
+  where id = p_manager_id
+  returning full_name into v_name;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details, created_by)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    p_manager_id,
+    coalesce(v_name, ''),
+    'password_reset',
+    'Senha temporária gerada pelo Super Admin (troca obrigatória no próximo login).',
+    auth.uid()
+  );
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
 grant execute on function public.superadmin_list_managers() to authenticated;
 grant execute on function public.superadmin_toggle_manager_access(uuid, boolean, text) to authenticated;
 grant execute on function public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean, text) to authenticated;
 grant execute on function public.superadmin_log_notification(uuid, text, text) to authenticated;
 grant execute on function public.superadmin_impersonate_manager(uuid) to authenticated;
+grant execute on function public.superadmin_reset_manager_password(uuid, text) to authenticated;
 grant execute on function public.webhook_confirm_payment(text, text, integer) to anon, authenticated;
 
 notify pgrst, 'reload schema';

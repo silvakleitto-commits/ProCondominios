@@ -415,6 +415,7 @@ async function handleUnifiedLoginSubmit(e) {
         dueDate: prof.due_date || '',
         billingStatus: prof.billing_status || 'Em dia',
         paymentLink: prof.payment_link || '',
+        mustChangePassword: Boolean(prof.must_change_password),
         dateLabel: getTodayLabel()
       };
       AppState.db.session.isLoggedIn = true;
@@ -426,6 +427,9 @@ async function handleUnifiedLoginSubmit(e) {
 
       showToast(`Bem-vindo, ${AppState.db.currentUser.admin.name}!`);
       renderAll();
+      if (AppState.db.currentUser.admin.mustChangePassword) {
+        openForcePasswordChangeModal();
+      }
       return;
     }
 
@@ -2138,7 +2142,77 @@ function renderAdminBillingBanner() {
   `;
 }
 
+function openForcePasswordChangeModal() {
+  AppState.activeModal = {
+    title: '🔐 Alterar Senha Após Reset',
+    html: `
+      <p style="font-size:13px;color:#475569;margin-bottom:14px;">
+        Sua senha foi redefinida pelo suporte da plataforma. Por segurança, defina uma <strong>nova senha pessoal</strong> para continuar usando o sistema.
+      </p>
+      <div class="form-group">
+        <label class="form-label">Nova Senha (mínimo 6 caracteres)</label>
+        <input type="password" id="forceNewPass" class="input-field" placeholder="Digite a nova senha" minlength="6" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirmar Nova Senha</label>
+        <input type="password" id="forceConfirmPass" class="input-field" placeholder="Repita a nova senha" minlength="6" required />
+      </div>
+      <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Acessar</button>
+    `
+  };
+  renderAll();
+}
+
+async function submitForcePasswordChange() {
+  const p1 = (document.getElementById('forceNewPass')?.value || '').trim();
+  const p2 = (document.getElementById('forceConfirmPass')?.value || '').trim();
+  if (p1.length < 6) {
+    showToast('A nova senha deve ter pelo menos 6 caracteres.');
+    return;
+  }
+  if (p1 !== p2) {
+    showToast('As senhas não conferem. Digite novamente.');
+    return;
+  }
+
+  if (window.CondoCloud && window.CondoCloud.isCloudEnabled() && typeof window.CondoCloud.changeSyndicPasswordCloud === 'function') {
+    const res = await window.CondoCloud.changeSyndicPasswordCloud(p1);
+    if (!res.ok) {
+      showToast('Erro ao atualizar senha: ' + (res.error || 'Tente novamente.'));
+      return;
+    }
+  }
+
+  if (AppState.db.currentUser?.admin) {
+    AppState.db.currentUser.admin.mustChangePassword = false;
+    window.CondoData.saveDB(AppState.db);
+  }
+  closeModal();
+  showToast('Senha alterada com sucesso! Bem-vindo ao ProCondomínios.');
+  renderAll();
+}
+
 function renderAdminViewport() {
+  const admin = AppState.db.currentUser?.admin;
+  if (admin && admin.mustChangePassword && !admin.isInspector && !AppState.impersonatingManagerId) {
+    return `
+      <div class="app-card" style="max-width:460px;margin:40px auto;padding:24px;">
+        <h3 style="font-size:18px;font-weight:800;color:#0f172a;margin-bottom:8px;">🔐 Defina sua Nova Senha</h3>
+        <p style="font-size:13px;color:#475569;margin-bottom:16px;">
+          Sua senha foi resetada pelo suporte. Crie uma nova senha pessoal (mín. 6 caracteres) para liberar o painel.
+        </p>
+        <div class="form-group">
+          <label class="form-label">Nova Senha</label>
+          <input type="password" id="forceNewPass" class="input-field" placeholder="Mínimo 6 caracteres" minlength="6" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirmar Nova Senha</label>
+          <input type="password" id="forceConfirmPass" class="input-field" placeholder="Repita a nova senha" minlength="6" required />
+        </div>
+        <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Continuar</button>
+      </div>
+    `;
+  }
   const banner = renderAdminBillingBanner();
   let content = '';
   switch (AppState.adminScreen) {

@@ -28,6 +28,7 @@ const State = {
   logs: [],
   modal: null,
   supportModal: null,
+  passwordResetModal: null,
   toast: ''
 };
 
@@ -306,6 +307,57 @@ function openSupportImpersonate(managerId) {
   const win = window.open(targetUrl, '_blank');
   if (!win) {
     window.location.href = targetUrl;
+  }
+}
+
+function generateRandomPassword(length = 10) {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$!';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool) => pool[Math.floor(Math.random() * pool.length)];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+async function resetManagerPassword(managerId) {
+  const m = State.managers.find(x => x.id === managerId);
+  if (!m) return;
+  if (!confirm(`Gerar uma nova senha aleatória temporária para ${m.fullName} (${m.email})?\n\nNo próximo login, o gestor será obrigado a cadastrar uma nova senha.`)) {
+    return;
+  }
+  const tempPassword = generateRandomPassword(10);
+  State.loading = true;
+  render();
+  const { data, error } = await getSb().rpc('superadmin_reset_manager_password', {
+    p_manager_id: managerId,
+    p_temp_password: tempPassword
+  });
+  State.loading = false;
+
+  if (error || !data?.ok) {
+    console.error('Erro superadmin_reset_manager_password:', error, data);
+    showToast('Erro ao resetar senha: ' + (error?.message || data?.error || 'Falha'));
+    render();
+    return;
+  }
+
+  State.passwordResetModal = { manager: m, tempPassword };
+  showToast('Senha temporária gerada com sucesso!');
+  await loadDashboard();
+}
+
+function copyTempPassword(pw) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(pw).then(() => showToast('Senha temporária copiada!'));
+  } else {
+    showToast('Copie a senha manualmente: ' + pw);
   }
 }
 
@@ -639,6 +691,7 @@ function renderClientesTab() {
                       <button class="btn btn-primary btn-sm" onclick="registerPayment30Days('${m.id}')">💳 Baixa +30d</button>
                       <button class="btn btn-amber btn-sm" onclick="sendWhatsAppBilling('${m.id}')">📲 Cobrar</button>
                       <button class="btn btn-outline btn-sm" onclick="openSupportImpersonate('${m.id}')">👁️ Suporte</button>
+                      <button class="btn btn-outline btn-sm" onclick="resetManagerPassword('${m.id}')">🔑 Reset Senha</button>
                       <button class="btn btn-outline btn-sm" onclick="openEditModal('${m.id}')">✏️</button>
                     </div>
                   </td>
@@ -896,6 +949,34 @@ function renderSupportModal() {
   `;
 }
 
+function renderPasswordResetModal() {
+  const pr = State.passwordResetModal;
+  if (!pr) return '';
+  const m = pr.manager || {};
+  const waPhone = cleanPhoneBR(m.phone);
+  const waText = `Olá ${m.fullName || 'Gestor'}! Sua senha de acesso ao ProCondomínios foi redefinida.\n\n*E-mail:* ${m.email}\n*Senha temporária:* ${pr.tempPassword}\n\nAo entrar, o sistema solicitará que você defina uma nova senha pessoal.`;
+  const waLink = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}` : '';
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this){State.passwordResetModal=null;render();}">
+      <div class="modal">
+        <h3 style="font-size:17px;font-weight:800;margin-bottom:8px;">🔑 Senha Temporária Gerada</h3>
+        <p style="font-size:13px;color:#475569;margin-bottom:14px;">
+          Envie a senha temporária abaixo para <strong>${escapeHtml(m.fullName)}</strong> (${escapeHtml(m.email)}). No primeiro login após o reset, o sistema abrirá automaticamente a tela para cadastrar uma nova senha.
+        </p>
+        <div style="background:#f8fafc;border:1px dashed #94a3b8;border-radius:10px;padding:14px;text-align:center;margin-bottom:16px;">
+          <div style="font-size:11.5px;color:#64748b;text-transform:uppercase;font-weight:700;">Senha Temporária</div>
+          <div style="font-size:22px;font-weight:800;letter-spacing:1.5px;color:#0f172a;margin-top:4px;font-family:monospace;">${escapeHtml(pr.tempPassword)}</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn btn-primary" onclick="copyTempPassword('${escapeHtml(pr.tempPassword)}')">📋 Copiar Senha</button>
+          ${waLink ? `<a href="${escapeHtml(waLink)}" target="_blank" rel="noopener" class="btn btn-success">📲 Enviar por WhatsApp</a>` : ''}
+          <button type="button" class="btn btn-outline" onclick="State.passwordResetModal=null;render()">Fechar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
@@ -926,6 +1007,7 @@ function render() {
     </main>
     ${renderEditModal()}
     ${renderSupportModal()}
+    ${renderPasswordResetModal()}
     ${State.toast ? `<div class="toast">${escapeHtml(State.toast)}</div>` : ''}
   `;
 }
