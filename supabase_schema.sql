@@ -524,3 +524,373 @@ create policy "Public read condo-photos" on storage.objects
 drop policy if exists "Anyone can upload condo-photos" on storage.objects;
 create policy "Anyone can upload condo-photos" on storage.objects
   for insert with check (bucket_id = 'condo-photos');
+
+-- ============================================================================
+-- MÓDULO GERENCIAMENTO DE CLIENTES (SaaS / Super Admin) + BLOQUEIO EM CASCATA
+-- ============================================================================
+
+-- 1. Colunas de assinatura e bloqueio em public.profiles
+alter table public.profiles
+  add column if not exists plan_id text not null default 'essencial',
+  add column if not exists monthly_fee numeric not null default 97,
+  add column if not exists due_date date not null default (current_date + interval '30 days')::date,
+  add column if not exists billing_status text not null default 'Em dia',
+  add column if not exists access_paused boolean not null default false,
+  add column if not exists paused_reason text not null default '',
+  add column if not exists last_notified_at timestamptz;
+
+-- 2. Configurações da Plataforma (WhatsApp API, dias de antecedência, templates)
+create table if not exists public.platform_settings (
+  id text primary key default 'default',
+  whatsapp_provider text not null default 'evolution',
+  whatsapp_api_url text not null default '',
+  whatsapp_api_token text not null default '',
+  whatsapp_instance text not null default '',
+  notify_days_before integer not null default 3,
+  auto_pause_overdue_days integer not null default 0,
+  msg_template_due_soon text not null default 'Olá {nome}! Seu plano *{plano}* no ProCondomínios (R$ {valor}) vence em {dias} dia(s) ({vencimento}). Mantenha sua assinatura em dia para evitar a suspensão automática do seu acesso e dos seus moradores.',
+  msg_template_overdue text not null default 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize para evitar ou reativar a suspensão em cascata da sua equipe e moradores.',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.platform_settings enable row level security;
+
+drop policy if exists "Superadmin manages platform_settings" on public.platform_settings;
+create policy "Superadmin manages platform_settings" on public.platform_settings
+  for all using (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  )
+  with check (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  );
+
+insert into public.platform_settings (id) values ('default') on conflict (id) do nothing;
+
+-- 3. Histórico de Cobranças, Pausas e Disparos WhatsApp
+create table if not exists public.billing_logs (
+  id text primary key,
+  manager_id uuid references public.profiles(id) on delete cascade,
+  manager_name text not null default '',
+  action_type text not null, -- 'pause' | 'reactivate' | 'payment' | 'whatsapp_api' | 'whatsapp_manual' | 'edit'
+  details text not null default '',
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.billing_logs enable row level security;
+
+drop policy if exists "Superadmin manages billing_logs" on public.billing_logs;
+create policy "Superadmin manages billing_logs" on public.billing_logs
+  for all using (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  )
+  with check (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  );
+
+-- 4. Atualizar RPCs do Morador/Equipe para bloquear acesso em cascata se o Gestor estiver pausado
+create or replace function public.resident_login_and_fetch(
+  p_cpf text,
+  p_password text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_res public.residents%rowtype;
+  v_paused boolean := false;
+begin
+  select * into v_res
+  from public.residents
+  where regexp_replace(cpf, '\D', '', 'g') = regexp_replace(p_cpf, '\D', '', 'g')
+    and status = 'Ativo'
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'CPF não encontrado. Solicite o cadastro ao seu síndico.');
+  end if;
+
+  select coalesce(access_paused, false) into v_paused
+  from public.profiles
+  where id = v_res.syndic_id;
+
+  if v_paused then
+    return jsonb_build_object(
+      'ok', false,
+      'suspended', true,
+      'error', 'Acesso temporariamente suspenso. Entre em contato com a administração do seu condomínio.'
+    );
+  end if;
+
+  if v_res.password_hash <> crypt(p_password, v_res.password_hash) then
+    return jsonb_build_object('ok', false, 'error', 'Senha incorreta.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'resident', jsonb_build_object(
+      'id', v_res.id,
+      'syndic_id', v_res.syndic_id,
+      'condoId', v_res.condo_id,
+      'condoName', v_res.condo_name,
+      'fullName', v_res.full_name,
+      'name', split_part(v_res.full_name, ' ', 1),
+      'cpf', v_res.cpf,
+      'email', v_res.email,
+      'unit', v_res.unit
+    ),
+    'condos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'name', c.name, 'city', c.city, 'address', c.address,
+        'units', c.units, 'syndic', c.syndic, 'status', c.status, 'conformity', c.conformity
+      ))
+      from public.condos c
+      where c.id = v_res.condo_id
+    ), '[]'::jsonb),
+    'boletos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', b.id, 'condoName', b.condo_name, 'residentCpf', b.resident_cpf,
+        'month', b.month, 'type', b.type, 'dueDate', b.due_date,
+        'paidDate', b.paid_date, 'amount', b.amount, 'status', b.status,
+        'unit', b.unit, 'barcode', b.barcode, 'receiptId', b.receipt_id, 'breakdown', b.breakdown
+      ) order by b.created_at desc)
+      from public.boletos b
+      where b.syndic_id = v_res.syndic_id
+        and (
+          regexp_replace(coalesce(b.resident_cpf, ''), '\D', '', 'g') = regexp_replace(v_res.cpf, '\D', '', 'g')
+          or (
+            coalesce(b.resident_cpf, '') = ''
+            and lower(trim(coalesce(b.unit, ''))) = lower(trim(coalesce(v_res.unit, '')))
+            and (coalesce(b.condo_name, '') = '' or b.condo_name = v_res.condo_name)
+          )
+        )
+    ), '[]'::jsonb),
+    'tickets', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', t.id, 'title', t.title, 'category', t.category, 'description', t.description,
+        'date', t.date, 'shortDate', t.short_date, 'status', t.status, 'priority', t.priority,
+        'condoName', t.condo_name, 'unit', t.unit, 'author', t.author, 'residentCpf', t.resident_cpf,
+        'visibleToResident', t.visible_to_resident, 'linkedPendingId', t.linked_pending_id,
+        'photos', t.photos, 'history', t.history
+      ) order by t.created_at desc)
+      from public.tickets t
+      where t.syndic_id = v_res.syndic_id
+        and regexp_replace(coalesce(t.resident_cpf, ''), '\D', '', 'g') = regexp_replace(v_res.cpf, '\D', '', 'g')
+    ), '[]'::jsonb),
+    'documents', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id, 'title', d.title, 'category', d.category, 'size', d.size,
+        'updatedAt', d.updated_at, 'summary', d.summary
+      ) order by d.created_at desc)
+      from public.documents d
+      where d.syndic_id = v_res.syndic_id
+    ), '[]'::jsonb),
+    'spaces', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', s.id, 'name', s.name, 'subtitle', s.subtitle, 'fee', s.fee,
+        'rules', s.rules, 'reservations', s.reservations
+      ) order by s.created_at asc)
+      from public.spaces s
+      where s.syndic_id = v_res.syndic_id
+    ), '[]'::jsonb),
+    'notices', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', n.id, 'title', n.title, 'dateLabel', n.date_label,
+        'category', n.category, 'content', n.content
+      ) order by n.created_at desc)
+      from public.notices n
+      where n.syndic_id = v_res.syndic_id
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+-- 5. RPCs do Painel Super Admin (/gerenciamentoclientes)
+create or replace function public.superadmin_list_managers()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Acesso restrito ao Super Admin da plataforma.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'managers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id,
+        'fullName', p.full_name,
+        'cpf', p.cpf,
+        'email', p.email,
+        'phone', p.phone,
+        'planId', coalesce(p.plan_id, 'essencial'),
+        'monthlyFee', coalesce(p.monthly_fee, 97),
+        'dueDate', p.due_date,
+        'billingStatus', coalesce(p.billing_status, 'Em dia'),
+        'accessPaused', coalesce(p.access_paused, false),
+        'pausedReason', coalesce(p.paused_reason, ''),
+        'lastNotifiedAt', p.last_notified_at,
+        'createdAt', p.created_at,
+        'condoCount', (select count(*) from public.condos c where c.syndic_id = p.id),
+        'residentCount', (select count(*) from public.residents r where r.syndic_id = p.id and coalesce(r.unit, '') not like '__VISTORIADOR__:%'),
+        'teamCount', (select count(*) from public.residents r where r.syndic_id = p.id and coalesce(r.unit, '') like '__VISTORIADOR__:%')
+      ) order by p.created_at desc)
+      from public.profiles p
+      where p.role <> 'superadmin'
+    ), '[]'::jsonb),
+    'settings', (select to_jsonb(s) from public.platform_settings s where s.id = 'default'),
+    'logs', coalesce((
+      select jsonb_agg(to_jsonb(l) order by l.created_at desc)
+      from (select * from public.billing_logs order by created_at desc limit 100) l
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.superadmin_toggle_manager_access(
+  p_manager_id uuid,
+  p_paused boolean,
+  p_reason text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+  v_name text;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+
+  update public.profiles
+  set access_paused = p_paused,
+      paused_reason = case when p_paused then coalesce(nullif(p_reason, ''), 'Acesso suspenso por pendência financeira.') else '' end,
+      billing_status = case when p_paused then 'Em débito' else 'Em dia' end
+  where id = p_manager_id
+  returning full_name into v_name;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details, created_by)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    p_manager_id,
+    coalesce(v_name, ''),
+    case when p_paused then 'pause' else 'reactivate' end,
+    case when p_paused then 'Acesso pausado em cascata (Gestor + Equipe + Moradores). Motivo: ' || coalesce(nullif(p_reason, ''), 'Pendência financeira') else 'Acesso reativado em cascata.' end,
+    auth.uid()
+  );
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.superadmin_update_manager_billing(
+  p_manager_id uuid,
+  p_plan_id text,
+  p_monthly_fee numeric,
+  p_due_date date,
+  p_billing_status text,
+  p_phone text default null,
+  p_reactivate boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+  v_name text;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+
+  update public.profiles
+  set plan_id = coalesce(nullif(p_plan_id, ''), plan_id),
+      monthly_fee = coalesce(p_monthly_fee, monthly_fee),
+      due_date = coalesce(p_due_date, due_date),
+      billing_status = coalesce(nullif(p_billing_status, ''), billing_status),
+      phone = coalesce(p_phone, phone),
+      access_paused = case when p_reactivate then false else access_paused end,
+      paused_reason = case when p_reactivate then '' else paused_reason end
+  where id = p_manager_id
+  returning full_name into v_name;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details, created_by)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    p_manager_id,
+    coalesce(v_name, ''),
+    case when p_reactivate then 'payment' else 'edit' end,
+    format('Plano: %s | Valor: R$ %s | Vencimento: %s | Status: %s', p_plan_id, p_monthly_fee, p_due_date, p_billing_status),
+    auth.uid()
+  );
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.superadmin_log_notification(
+  p_manager_id uuid,
+  p_action_type text,
+  p_details text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+  v_name text;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+
+  update public.profiles
+  set last_notified_at = now()
+  where id = p_manager_id
+  returning full_name into v_name;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details, created_by)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    p_manager_id,
+    coalesce(v_name, ''),
+    p_action_type,
+    p_details,
+    auth.uid()
+  );
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.superadmin_list_managers() to authenticated;
+grant execute on function public.superadmin_toggle_manager_access(uuid, boolean, text) to authenticated;
+grant execute on function public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean) to authenticated;
+grant execute on function public.superadmin_log_notification(uuid, text, text) to authenticated;

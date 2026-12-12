@@ -265,6 +265,15 @@ async function loginSyndicCloud({ email, identifier, password }) {
     await sb.from('profiles').update({ cpf: profile.cpf }).eq('id', user.id);
   }
 
+  if (profile && profile.access_paused) {
+    await sb.auth.signOut().catch(() => {});
+    return {
+      ok: false,
+      suspended: true,
+      error: profile.paused_reason || 'Acesso temporariamente suspenso por pendência financeira. Entre em contato com o suporte ProCondomínios.'
+    };
+  }
+
   return { ok: true, profile };
 }
 
