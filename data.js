@@ -260,6 +260,9 @@ async function loginSyndicCloud({ email, identifier, password }) {
     };
     await sb.from('profiles').upsert(fallbackProfile);
     profile = fallbackProfile;
+  } else if (!profile.cpf && user.user_metadata?.cpf) {
+    profile.cpf = user.user_metadata.cpf;
+    await sb.from('profiles').update({ cpf: profile.cpf }).eq('id', user.id);
   }
 
   return { ok: true, profile };

@@ -1049,7 +1049,7 @@ function renderWebLoginPage() {
                   ? 'Informe o CPF e senha liberados pelo gestor (senha inicial: 6 primeiros dígitos do CPF)'
                   : (authMode === 'signup'
                     ? 'Cadastre-se para gerenciar seus condomínios e equipe'
-                    : 'Entre com seu e-mail e senha de síndico/gestor')}
+                    : 'Entre com seu e-mail ou CPF e senha de síndico/gestor')}
             </p>
           </div>
 
