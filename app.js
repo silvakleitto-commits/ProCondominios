@@ -57,6 +57,9 @@ const AppState = {
   relatorioStatusFilter: 'Todos',
   admDocsTab: 'Todos',
   admDocsCondoFilter: 'Todos',
+  qrCustomLabel: '',
+  qrCustomUrl: '',
+  qrSelectedCondo: 'Todos',
 
   authLoading: false,
   publicView: 'landing', // 'landing' | 'login'
@@ -87,7 +90,8 @@ const Icons = {
   clipboard: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" fill="#34d399" fill-opacity="0.24" stroke="#10b981" stroke-width="2.1"/><rect x="8" y="2" width="8" height="4" rx="1" fill="#34d399" fill-opacity="0.4" stroke="#10b981" stroke-width="2.1"/></svg>`,
   building: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" fill="#60a5fa" fill-opacity="0.24" stroke="#3b82f6" stroke-width="2.1"/><line x1="9" y1="6" x2="9" y2="6.01" stroke="#fde047" stroke-width="2.6"/><line x1="15" y1="6" x2="15" y2="6.01" stroke="#fde047" stroke-width="2.6"/><line x1="9" y1="10" x2="9" y2="10.01" stroke="#fde047" stroke-width="2.6"/><line x1="15" y1="10" x2="15" y2="10.01" stroke="#fde047" stroke-width="2.6"/><line x1="9" y1="14" x2="9" y2="14.01" stroke="#fde047" stroke-width="2.6"/><line x1="15" y1="14" x2="15" y2="14.01" stroke="#fde047" stroke-width="2.6"/><path d="M9 22v-4h6v4" stroke="#3b82f6" stroke-width="2.1"/></svg>`,
   users: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" fill="#a78bfa" fill-opacity="0.22" stroke="#8b5cf6" stroke-width="2.1"/><circle cx="9" cy="7" r="4" fill="#a78bfa" fill-opacity="0.3" stroke="#8b5cf6" stroke-width="2.1"/><path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="#a78bfa" stroke-width="2.1"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="#a78bfa" stroke-width="2.1"/></svg>`,
-  phone: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" fill="#fb7185" fill-opacity="0.25" stroke="#f43f5e" stroke-width="2.1"/></svg>`
+  phone: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" fill="#fb7185" fill-opacity="0.25" stroke="#f43f5e" stroke-width="2.1"/></svg>`,
+  qr: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z" stroke="#38bdf8" stroke-width="2"/></svg>`
 };
 
 function showToast(msg) {
@@ -847,7 +851,7 @@ function isInspectorUser() {
 
 function hasAdminPermission(permKey) {
   if (!isInspectorUser()) return true;
-  if (['condominios', 'condominos', 'equipe', 'documentos', 'comunicados', 'espacos', 'emergencia'].includes(permKey)) {
+  if (['condominios', 'condominos', 'equipe', 'documentos', 'comunicados', 'espacos', 'emergencia', 'qrcodes'].includes(permKey)) {
     return false;
   }
   const perms = AppState.db.currentUser?.admin?.permissions || {};
@@ -893,7 +897,8 @@ function renderAdminSidebarLinks() {
     ['adm-pendencias', Icons.wrench, 'Pendências', 'pendencias'],
     ['adm-chamados', Icons.megaphone, 'Chamados de Moradores', 'chamados'],
     ['adm-documentos', Icons.doc, 'Documentos', 'documentos'],
-    ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio']
+    ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio'],
+    ['adm-qrcodes', Icons.qr, 'QR Codes', 'qrcodes']
   ];
   const items = allItems.filter(([, , , perm]) => hasAdminPermission(perm));
   return `
@@ -967,7 +972,8 @@ function getAdminPageHeading() {
     'adm-pendencias': 'Controle de Pendências e Não-Conformidades',
     'adm-chamados': 'Central de Chamados dos Moradores',
     'adm-documentos': 'Documentos e Atas',
-    'adm-relatorio': 'Central de Relatórios em PDF'
+    'adm-relatorio': 'Central de Relatórios em PDF',
+    'adm-qrcodes': 'Central de QR Codes'
   };
   return map[AppState.adminScreen] || 'Painel da Administradora';
 }
@@ -2037,6 +2043,7 @@ function renderAdminViewport() {
     case 'adm-chamados': return hasAdminPermission('chamados') ? renderAdmChamados() : renderAdmDashboard();
     case 'adm-documentos': return hasAdminPermission('documentos') ? renderAdmDocumentos() : renderAdmDashboard();
     case 'adm-relatorio': return hasAdminPermission('relatorio') ? renderAdmRelatorio() : renderAdmDashboard();
+    case 'adm-qrcodes': return hasAdminPermission('qrcodes') ? renderAdmQRCodes() : renderAdmDashboard();
     default: return renderAdmDashboard();
   }
 }
@@ -5261,6 +5268,229 @@ function deleteDocument(docId) {
   renderAll();
 }
 
+function getBaseAppUrl() {
+  if (typeof window !== 'undefined' && window.location && /^https?:/.test(window.location.protocol)) {
+    return `${window.location.origin}${window.location.pathname || '/'}`.replace(/\/+$/, '');
+  }
+  return 'https://procondominios.com.br';
+}
+
+function buildQrDataUrl(text, cellSize = 6) {
+  const value = String(text || '').trim();
+  if (!value) return '';
+  if (typeof window !== 'undefined' && typeof window.qrcode === 'function') {
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(value);
+      qr.make();
+      return qr.createDataURL(cellSize, 4);
+    } catch (e) {}
+  }
+  const px = cellSize * 40;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&data=${encodeURIComponent(value)}`;
+}
+
+function copyQrUrl(url) {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => showToast('Link copiado!'));
+  } else {
+    showToast(url);
+  }
+}
+
+function downloadQrCode(url, filename = 'qrcode-procondominios.gif') {
+  const dataUrl = buildQrDataUrl(url, 8);
+  if (!dataUrl || typeof document === 'undefined') return;
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  a.target = '_blank';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast('Download do QR Code iniciado!');
+}
+
+function printQrPosterModal(title, subtitle, url) {
+  const qrSrc = buildQrDataUrl(url, 8);
+  const posterHtml = `
+    <div style="text-align:center;padding:24px 18px;border:2px solid #0f172a;border-radius:18px;background:#ffffff;max-width:540px;margin:0 auto;">
+      <div style="font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#2563eb;margin-bottom:6px;">ProCondominios</div>
+      <h2 style="font-size:24px;font-weight:800;color:#0f172a;margin:0 0 8px;">${title}</h2>
+      <p style="font-size:14px;color:#475569;margin:0 0 20px;line-height:1.5;">${subtitle}</p>
+      <div style="display:inline-block;padding:16px;background:#ffffff;border:1px solid #cbd5e1;border-radius:16px;margin-bottom:18px;">
+        <img src="${qrSrc}" alt="QR Code" style="width:240px;height:240px;display:block;" />
+      </div>
+      <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Aponte a câmera do celular para acessar</div>
+      <div style="font-size:11.5px;color:#64748b;word-break:break-all;">${url}</div>
+    </div>
+  `;
+  AppState.activeModal = {
+    title: `Cartaz QR Code — ${title}`,
+    maximized: true,
+    isStructuredPrint: true,
+    headerActions: `<button class="btn-solid-sm" onclick="exportInspectionReportPDF()">🖨️ Imprimir Cartaz A4 / PDF</button>`,
+    html: posterHtml
+  };
+  renderAll();
+}
+
+function generateCustomQrCode() {
+  const labelEl = document.getElementById('qrCustomLabelInput');
+  const urlEl = document.getElementById('qrCustomUrlInput');
+  const label = labelEl ? labelEl.value.trim() : '';
+  const url = urlEl ? urlEl.value.trim() : '';
+  if (!url) {
+    showToast('Informe o link ou texto para gerar o QR Code.');
+    return;
+  }
+  AppState.qrCustomLabel = label || 'QR Code Personalizado';
+  AppState.qrCustomUrl = url;
+  showToast('QR Code gerado!');
+  renderAll();
+}
+
+function renderAdmQRCodes() {
+  const baseUrl = getBaseAppUrl();
+  const condos = AppState.db.condos || [];
+  const selectedCondo = AppState.qrSelectedCondo || 'Todos';
+  const condoSubtitle = selectedCondo !== 'Todos'
+    ? `Condomínio ${selectedCondo} — Acesse comunicados, documentos, reservas e chamados.`
+    : 'Acesse comunicados, documentos, reservas e abra chamados pelo celular.';
+  const waNum = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
+
+  const presets = [
+    {
+      id: 'resident',
+      badge: '🏠 Moradores',
+      title: selectedCondo !== 'Todos' ? `Portal do Condômino — ${selectedCondo}` : 'Portal do Condômino',
+      desc: 'Ideal para imprimir e colar nos elevadores, portaria e quadros de aviso.',
+      posterSub: condoSubtitle,
+      url: `${baseUrl}/?portal=resident`,
+      filename: 'qrcode-portal-morador.gif'
+    },
+    {
+      id: 'admin',
+      badge: '🧑‍💼 Gestão',
+      title: 'Acesso do Síndico / Gestor',
+      desc: 'Direciona direto para a tela de login administrativo.',
+      posterSub: 'Acesso rápido ao painel administrativo do Síndico / Gestor.',
+      url: `${baseUrl}/?portal=admin`,
+      filename: 'qrcode-acesso-gestor.gif'
+    },
+    {
+      id: 'inspector',
+      badge: '📋 Campo',
+      title: 'Acesso do Vistoriador',
+      desc: 'Para a equipe de campo abrir direto o login de vistorias.',
+      posterSub: 'Login direto da equipe de vistoria para checklists e fotos.',
+      url: `${baseUrl}/?portal=inspector`,
+      filename: 'qrcode-acesso-vistoriador.gif'
+    },
+    {
+      id: 'planos',
+      badge: '💎 Comercial',
+      title: 'Planos e Assinatura',
+      desc: 'Leva direto para a seção de planos na página inicial.',
+      posterSub: 'Conheça os planos Essencial, Profissional e Administradora do ProCondominios.',
+      url: `${baseUrl}/?secao=planos`,
+      filename: 'qrcode-planos.gif'
+    },
+    {
+      id: 'calculadora',
+      badge: '🧮 Simulador',
+      title: 'Calculadora de Plano Ideal',
+      desc: 'Direciona síndicos para simular condomínios, unidades e desconto por volume.',
+      posterSub: 'Simule quantos condomínios e unidades você administra e descubra seu plano.',
+      url: `${baseUrl}/?secao=calculadora`,
+      filename: 'qrcode-calculadora.gif'
+    },
+    {
+      id: 'whatsapp',
+      badge: '💬 Atendimento',
+      title: 'WhatsApp Comercial',
+      desc: 'Abre conversa direta no WhatsApp para tirar dúvidas ou contratar.',
+      posterSub: 'Fale direto com nossa equipe pelo WhatsApp.',
+      url: `https://wa.me/${waNum}?text=${encodeURIComponent('Olá! Vim pelo QR Code do ProCondominios e gostaria de mais informações.')}`,
+      filename: 'qrcode-whatsapp.gif'
+    }
+  ];
+
+  const customUrl = AppState.qrCustomUrl || `${baseUrl}/?portal=resident`;
+  const customLabel = AppState.qrCustomLabel || 'QR Code Personalizado';
+  const customQrSrc = buildQrDataUrl(customUrl, 6);
+
+  return `
+    <div class="app-card" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 100%);border-color:#bfdbfe;">
+      <div>
+        <h4 style="font-size:16px;font-weight:800;color:#0f172a;margin:0;">Central de QR Codes para Acesso e Divulgação</h4>
+        <p style="font-size:13px;color:#475569;margin:3px 0 0;">Baixe a imagem ou imprima o cartaz A4 pronto para fixar em portarias, elevadores e apresentações comerciais.</p>
+      </div>
+      ${condos.length > 0 ? `
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label style="font-size:12.5px;font-weight:700;color:#475569;">Cartaz do condomínio:</label>
+          <select class="form-control" style="max-width:240px;" onchange="AppState.qrSelectedCondo=this.value; renderAll();">
+            <option value="Todos" ${selectedCondo === 'Todos' ? 'selected' : ''}>Padrão (Todos)</option>
+            ${condos.map(c => `<option value="${escapeAttr(c.name)}" ${selectedCondo === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="cards-grid-list" style="margin-bottom:20px;">
+      ${presets.map(item => {
+        const qrSrc = buildQrDataUrl(item.url, 5);
+        return `
+          <div class="app-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div>
+              <div class="card-row-top">
+                <span class="badge-blue">${item.badge}</span>
+              </div>
+              <div style="font-size:15.5px;font-weight:800;color:#0f172a;margin-top:4px;">${item.title}</div>
+              <p style="font-size:12.5px;color:#475569;margin:4px 0 12px;">${item.desc}</p>
+              <div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+                <img src="${qrSrc}" alt="${escapeAttr(item.title)}" style="width:148px;height:148px;display:inline-block;border-radius:6px;background:#fff;padding:4px;" />
+                <div style="font-size:11px;color:#64748b;margin-top:6px;word-break:break-all;">${item.url}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #f1f5f9;padding-top:10px;">
+              <button class="btn-outline-sm" onclick="copyQrUrl('${escapeAttr(item.url)}')">📋 Copiar Link</button>
+              <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(item.url)}', '${escapeAttr(item.filename)}')">⬇️ Baixar</button>
+              <button class="btn-solid-sm" onclick="printQrPosterModal('${escapeAttr(item.title)}', '${escapeAttr(item.posterSub)}', '${escapeAttr(item.url)}')">🖨️ Cartaz A4</button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="app-card">
+      <h4 style="font-size:15.5px;font-weight:800;color:#0f172a;margin:0 0 6px;">🔗 Gerador de QR Code Personalizado</h4>
+      <p style="font-size:12.5px;color:#475569;margin:0 0 14px;">Crie um QR Code para qualquer link externo (assembleia online, grupo, formulário, rede Wi-Fi da portaria, etc.).</p>
+      <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:16px;align-items:center;" class="lp-tools-grid">
+        <div>
+          <div class="form-group">
+            <label class="form-label">Título do Cartaz</label>
+            <input type="text" id="qrCustomLabelInput" class="form-control" value="${escapeAttr(AppState.qrCustomLabel)}" placeholder="Ex: Assembleia Geral Extraordinária" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Link (URL) ou Texto</label>
+            <input type="text" id="qrCustomUrlInput" class="form-control" value="${escapeAttr(AppState.qrCustomUrl)}" placeholder="https://..." />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-solid-sm" onclick="generateCustomQrCode()">⚡ Gerar QR Code</button>
+            <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(customUrl)}', 'qrcode-personalizado.gif')">⬇️ Baixar</button>
+            <button class="btn-outline-sm" onclick="printQrPosterModal('${escapeAttr(customLabel)}', 'Escaneie o código abaixo com a câmera do seu celular.', '${escapeAttr(customUrl)}')">🖨️ Cartaz A4</button>
+          </div>
+        </div>
+        <div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;">
+          <img src="${customQrSrc}" alt="QR Code Personalizado" style="width:156px;height:156px;display:inline-block;background:#fff;padding:4px;border-radius:6px;" />
+          <div style="font-size:11.5px;font-weight:700;color:#0f172a;margin-top:6px;">${customLabel}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 /* ==========================================================================
    Modais de Criação e Detalhes (Centralizados na Tela)
    ========================================================================== */
@@ -7458,6 +7688,32 @@ function syncMobileBottomNavViewport() {
   docEl.style.setProperty('--vv-bottom-offset', `${bottomOffset}px`);
 }
 
+function applyUrlParamsNavigation() {
+  if (typeof window === 'undefined' || typeof URLSearchParams === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search || '');
+  const portal = (params.get('portal') || '').trim().toLowerCase();
+  const secao = (params.get('secao') || '').trim().toLowerCase();
+  const plano = (params.get('plano') || '').trim().toLowerCase();
+
+  if (['resident', 'admin', 'inspector'].includes(portal) && !AppState.db.session?.isLoggedIn) {
+    AppState.publicView = 'login';
+    AppState.db.session.loginChoiceRole = portal;
+    AppState.db.session.authMode = 'login';
+    return null;
+  }
+
+  if (secao && !AppState.db.session?.isLoggedIn) {
+    AppState.publicView = 'landing';
+    return `lp-${secao}`;
+  }
+
+  if (plano && !AppState.db.session?.isLoggedIn) {
+    AppState.publicView = 'landing';
+    return 'lp-planos';
+  }
+  return null;
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
   syncMobileBottomNavViewport();
   if (window.visualViewport) {
@@ -7470,7 +7726,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (AppState.db.session && AppState.db.session.isLoggedIn && AppState.db.session.activeRole) {
     AppState.viewMode = AppState.db.session.activeRole;
   }
+  const scrollTargetId = applyUrlParamsNavigation();
   renderAll();
+  if (scrollTargetId && typeof scrollToLandingSection === 'function') {
+    setTimeout(() => scrollToLandingSection(scrollTargetId), 120);
+  }
 
   await Promise.all([
     refreshAdminWorkspaceCloud(false),
