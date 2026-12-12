@@ -6,8 +6,8 @@
 const LandingState = {
   tourTab: 'syndic', // 'syndic' | 'resident' | 'inspection'
   billingCycle: 'monthly', // 'monthly' | 'annual'
-  calcCondos: 6,
-  calcInspectionsPerCondo: 2
+  calcCondos: 4,
+  calcUnits: 220
 };
 
 function getWhatsAppNumber() {
@@ -58,25 +58,111 @@ function selectPlanForWhatsApp(planName, price) {
   window.open(getWhatsAppLink(msg), '_blank', 'noopener');
 }
 
-function updateLandingCalculator() {
-  const condosEl = document.getElementById('lpCalcCondos');
-  const inspEl = document.getElementById('lpCalcInspections');
-  const condos = Math.max(1, parseInt(condosEl?.value, 10) || 1);
-  const perCondo = Math.max(1, parseInt(inspEl?.value, 10) || 1);
+function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCycle) {
+  const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
+  let planId = 'administradora';
+  let reason = 'Carteira acima de 8 condomínios ou 600 unidades — acesso ilimitado.';
+  if (condos <= 2 && units <= 150) {
+    planId = 'essencial';
+    reason = 'Atende até 2 condomínios e 150 unidades.';
+  } else if (condos <= 8 && units <= 600) {
+    planId = 'profissional';
+    reason = 'Atende até 8 condomínios e 600 unidades.';
+  }
+
+  const plan = plans.find(p => p.id === planId) || plans[0] || {
+    id: planId,
+    name: planId === 'essencial' ? 'Essencial' : planId === 'profissional' ? 'Profissional' : 'Administradora',
+    monthlyPrice: planId === 'essencial' ? 97 : planId === 'profissional' ? 197 : 347,
+    annualPrice: planId === 'essencial' ? 79 : planId === 'profissional' ? 159 : 279
+  };
+
+  let volumeDiscount = 0;
+  if (condos >= 10 || units >= 800) {
+    volumeDiscount = 15;
+  } else if (condos >= 5 || units >= 300) {
+    volumeDiscount = 10;
+  } else if (condos >= 3 || units >= 180) {
+    volumeDiscount = 5;
+  }
+
+  const isAnnual = cycle === 'annual';
+  const basePrice = isAnnual ? plan.annualPrice : plan.monthlyPrice;
+  const finalPrice = Math.round(basePrice * (1 - volumeDiscount / 100));
+  const perUnit = units > 0 ? (finalPrice / units) : finalPrice;
+
+  return {
+    plan,
+    reason,
+    volumeDiscount,
+    isAnnual,
+    basePrice,
+    finalPrice,
+    perUnit
+  };
+}
+
+function setLandingCalcBilling(cycle) {
+  LandingState.billingCycle = cycle;
+  renderAll();
+}
+
+function updateLandingCalculator(source = 'number') {
+  const condosInput = document.getElementById('lpCalcCondos');
+  const condosRange = document.getElementById('lpCalcCondosRange');
+  const unitsInput = document.getElementById('lpCalcUnits');
+  const unitsRange = document.getElementById('lpCalcUnitsRange');
+
+  const rawCondos = source === 'range' ? condosRange?.value : condosInput?.value;
+  const rawUnits = source === 'range' ? unitsRange?.value : unitsInput?.value;
+
+  const condos = Math.max(1, Math.min(200, parseInt(rawCondos, 10) || 1));
+  const units = Math.max(10, Math.min(10000, parseInt(rawUnits, 10) || 10));
 
   LandingState.calcCondos = condos;
-  LandingState.calcInspectionsPerCondo = perCondo;
+  LandingState.calcUnits = units;
 
-  const monthlyReports = condos * perCondo;
-  const monthlyHoursSaved = Math.round(monthlyReports * 1.5);
-  const annualHoursSaved = monthlyHoursSaved * 12;
+  if (condosInput && source === 'range') condosInput.value = condos;
+  if (condosRange && source !== 'range') condosRange.value = Math.min(30, condos);
+  if (unitsInput && source === 'range') unitsInput.value = units;
+  if (unitsRange && source !== 'range') unitsRange.value = Math.min(1500, units);
 
-  const reportsEl = document.getElementById('lpCalcReportsOut');
-  const monthlyEl = document.getElementById('lpCalcMonthlyOut');
-  const annualEl = document.getElementById('lpCalcAnnualOut');
-  if (reportsEl) reportsEl.textContent = `${monthlyReports} laudos`;
-  if (monthlyEl) monthlyEl.textContent = `${monthlyHoursSaved}h / mês`;
-  if (annualEl) annualEl.textContent = `${annualHoursSaved}h / ano`;
+  const calc = calculateRecommendedPlan(condos, units, LandingState.billingCycle);
+
+  const planNameEl = document.getElementById('lpCalcPlanNameOut');
+  const reasonEl = document.getElementById('lpCalcReasonOut');
+  const discountEl = document.getElementById('lpCalcDiscountOut');
+  const baseEl = document.getElementById('lpCalcBaseOut');
+  const priceEl = document.getElementById('lpCalcPriceOut');
+  const perUnitEl = document.getElementById('lpCalcPerUnitOut');
+
+  if (planNameEl) planNameEl.textContent = `Plano ${calc.plan.name}`;
+  if (reasonEl) reasonEl.textContent = calc.reason;
+  if (discountEl) {
+    if (calc.volumeDiscount > 0) {
+      discountEl.textContent = `-${calc.volumeDiscount}% por volume${calc.isAnnual ? ' + 20% anual' : ''}`;
+      discountEl.style.display = 'inline-block';
+    } else if (calc.isAnnual) {
+      discountEl.textContent = '20% desconto anual aplicado';
+      discountEl.style.display = 'inline-block';
+    } else {
+      discountEl.style.display = 'none';
+    }
+  }
+  if (baseEl) {
+    baseEl.textContent = `De R$ ${calc.basePrice}/mês`;
+    baseEl.style.display = calc.volumeDiscount > 0 ? 'inline' : 'none';
+  }
+  if (priceEl) priceEl.textContent = `R$ ${calc.finalPrice}/mês`;
+  if (perUnitEl) perUnitEl.textContent = `${formatBRL(calc.perUnit)} / unidade`;
+}
+
+function hireCalculatedPlanOnWhatsApp() {
+  const calc = calculateRecommendedPlan(LandingState.calcCondos, LandingState.calcUnits, LandingState.billingCycle);
+  const cycleLabel = calc.isAnnual ? 'Anual (-20%)' : 'Mensal';
+  const discountTxt = calc.volumeDiscount > 0 ? ` com *${calc.volumeDiscount}% de desconto por volume*` : '';
+  const msg = `Olá! Fiz a simulação no site da *ProCondominios*:\n• Condomínios: *${LandingState.calcCondos}*\n• Unidades: *${LandingState.calcUnits}*\n• Plano indicado: *Plano ${calc.plan.name}* (${cycleLabel})${discountTxt}\n• Valor simulado: *R$ ${calc.finalPrice}/mês*\n\nQuero ativar essa condição!`;
+  window.open(getWhatsAppLink(msg), '_blank', 'noopener');
 }
 
 function submitLandingChecklistLead(e) {
@@ -254,9 +340,7 @@ function renderLandingPage() {
   const isAnnual = LandingState.billingCycle === 'annual';
   const defaultWaMsg = 'Olá! Gostaria de conhecer os planos da plataforma ProCondominios para síndicos profissionais.';
 
-  const monthlyReports = LandingState.calcCondos * LandingState.calcInspectionsPerCondo;
-  const monthlyHoursSaved = Math.round(monthlyReports * 1.5);
-  const annualHoursSaved = monthlyHoursSaved * 12;
+  const calc = calculateRecommendedPlan(LandingState.calcCondos, LandingState.calcUnits, LandingState.billingCycle);
 
   return `
     <div class="lp-page">
@@ -275,7 +359,7 @@ function renderLandingPage() {
             <a href="#lp-pilares" onclick="event.preventDefault(); scrollToLandingSection('lp-pilares')">Recursos</a>
             <a href="#lp-tour" onclick="event.preventDefault(); scrollToLandingSection('lp-tour')">Plataforma</a>
             <a href="#lp-planos" onclick="event.preventDefault(); scrollToLandingSection('lp-planos')">Planos</a>
-            <a href="#lp-calculadora" onclick="event.preventDefault(); scrollToLandingSection('lp-calculadora')">Simulador</a>
+            <a href="#lp-calculadora" onclick="event.preventDefault(); scrollToLandingSection('lp-calculadora')">Calculadora</a>
             <a href="#lp-contato" onclick="event.preventDefault(); scrollToLandingSection('lp-contato')">Contato</a>
           </nav>
 
@@ -502,42 +586,65 @@ function renderLandingPage() {
         </div>
       </section>
 
-      <!-- Seção 6: Simulador Operacional + Checklist Técnico -->
+      <!-- Seção 6: Calculadora Interativa de Plano + Checklist Técnico -->
       <section id="lp-calculadora" class="lp-section lp-bg-soft">
         <div class="lp-container lp-tools-grid">
-          <!-- Simulador -->
+          <!-- Calculadora de Plano Ideal -->
           <div class="lp-tool-card">
-            <span class="lp-tag">Simulador de Produtividade</span>
-            <h3>Quanto tempo sua gestão economiza com vistorias digitais?</h3>
-            <p style="font-size:13.5px;color:#475569;margin-bottom:16px;">
-              Simule quantos laudos em PDF sua carteira gera por mês e o tempo economizado trocando planilhas e relatórios manuais pelo ProCondominios.
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="lp-tag">Calculadora de Plano Ideal</span>
+              <div class="lp-calc-cycle-toggle">
+                <button type="button" class="${!isAnnual ? 'active' : ''}" onclick="setLandingCalcBilling('monthly')">Mensal</button>
+                <button type="button" class="${isAnnual ? 'active' : ''}" onclick="setLandingCalcBilling('annual')">Anual -20%</button>
+              </div>
+            </div>
+            <h3>Descubra o plano certo e seu desconto por volume</h3>
+            <p style="font-size:13.5px;color:#475569;margin-bottom:14px;">
+              Informe quantos condomínios e unidades você administra para calcular o plano ideal e o desconto progressivo automático.
             </p>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
-              <div>
-                <label class="form-label">Condomínios na carteira</label>
-                <input type="number" id="lpCalcCondos" class="form-control" min="1" value="${LandingState.calcCondos}" oninput="updateLandingCalculator()" />
+            <div class="lp-calc-sliders">
+              <div class="lp-calc-field">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <label class="form-label" style="margin:0;">Condomínios ativos</label>
+                  <input type="number" id="lpCalcCondos" class="form-control lp-calc-num" min="1" max="200" value="${LandingState.calcCondos}" oninput="updateLandingCalculator('number')" />
+                </div>
+                <input type="range" id="lpCalcCondosRange" class="lp-range" min="1" max="30" value="${Math.min(30, LandingState.calcCondos)}" oninput="updateLandingCalculator('range')" />
               </div>
-              <div>
-                <label class="form-label">Vistorias/mês por prédio</label>
-                <input type="number" id="lpCalcInspections" class="form-control" min="1" value="${LandingState.calcInspectionsPerCondo}" oninput="updateLandingCalculator()" />
+
+              <div class="lp-calc-field">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                  <label class="form-label" style="margin:0;">Total de unidades</label>
+                  <input type="number" id="lpCalcUnits" class="form-control lp-calc-num" min="10" max="10000" value="${LandingState.calcUnits}" oninput="updateLandingCalculator('number')" />
+                </div>
+                <input type="range" id="lpCalcUnitsRange" class="lp-range" min="10" max="1500" step="10" value="${Math.min(1500, LandingState.calcUnits)}" oninput="updateLandingCalculator('range')" />
               </div>
             </div>
 
-            <div class="lp-calc-results">
-              <div>
-                <small>Laudos gerados</small>
-                <strong id="lpCalcReportsOut">${monthlyReports} laudos</strong>
+            <div class="lp-calc-recommendation">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <small style="font-size:11.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">Plano recomendado</small>
+                  <div id="lpCalcPlanNameOut" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">Plano ${calc.plan.name}</div>
+                  <div id="lpCalcReasonOut" style="font-size:12.5px;color:#475569;margin-top:2px;">${calc.reason}</div>
+                </div>
+                <span id="lpCalcDiscountOut" class="lp-calc-discount-pill" style="display:${(calc.volumeDiscount > 0 || calc.isAnnual) ? 'inline-block' : 'none'};">
+                  ${calc.volumeDiscount > 0 ? `-${calc.volumeDiscount}% por volume${calc.isAnnual ? ' + 20% anual' : ''}` : (calc.isAnnual ? '20% desconto anual aplicado' : '')}
+                </span>
               </div>
-              <div>
-                <small>Tempo economizado</small>
-                <strong id="lpCalcMonthlyOut" style="color:#059669;">${monthlyHoursSaved}h / mês</strong>
-              </div>
-              <div>
-                <small>Ganho anual est.</small>
-                <strong id="lpCalcAnnualOut" style="color:#1d4ed8;">${annualHoursSaved}h / ano</strong>
+
+              <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #dbeafe;">
+                <div>
+                  <span id="lpCalcBaseOut" style="font-size:12.5px;color:#94a3b8;text-decoration:line-through;margin-right:8px;display:${calc.volumeDiscount > 0 ? 'inline' : 'none'};">De R$ ${calc.basePrice}/mês</span>
+                  <strong id="lpCalcPriceOut" style="font-size:24px;font-weight:800;color:#059669;">R$ ${calc.finalPrice}/mês</strong>
+                </div>
+                <div id="lpCalcPerUnitOut" style="font-size:12.5px;font-weight:700;color:#1d4ed8;">${formatBRL(calc.perUnit)} / unidade</div>
               </div>
             </div>
+
+            <button type="button" class="lp-btn-emerald-lg" style="width:100%;margin-top:14px;" onclick="hireCalculatedPlanOnWhatsApp()">
+              💬 Contratar com esta Condição
+            </button>
           </div>
 
           <!-- Isca Digital -->
