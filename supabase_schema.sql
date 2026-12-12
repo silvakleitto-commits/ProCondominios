@@ -809,6 +809,7 @@ begin
 end;
 $$;
 
+drop function if exists public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean);
 create or replace function public.superadmin_update_manager_billing(
   p_manager_id uuid,
   p_plan_id text,
@@ -1010,3 +1011,5 @@ grant execute on function public.superadmin_update_manager_billing(uuid, text, n
 grant execute on function public.superadmin_log_notification(uuid, text, text) to authenticated;
 grant execute on function public.superadmin_impersonate_manager(uuid) to authenticated;
 grant execute on function public.webhook_confirm_payment(text, text, integer) to anon, authenticated;
+
+notify pgrst, 'reload schema';

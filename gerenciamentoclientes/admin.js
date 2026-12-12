@@ -201,7 +201,9 @@ async function toggleCascadePause(managerId, pause, skipConfirm = false, customR
   State.loading = false;
 
   if (error || !data?.ok) {
+    console.error('Erro superadmin_toggle_manager_access:', error, data);
     showToast('Erro ao atualizar acesso: ' + (error?.message || data?.error || 'Falha'));
+    render();
     return false;
   }
   if (!skipConfirm) {
@@ -209,6 +211,16 @@ async function toggleCascadePause(managerId, pause, skipConfirm = false, customR
     await loadDashboard();
   }
   return true;
+}
+
+async function callUpdateManagerBilling(payload) {
+  const sb = getSb();
+  let res = await sb.rpc('superadmin_update_manager_billing', payload);
+  if (res.error && /PGRST202|PGRST203|Could not (find|choose)/i.test(String(res.error.message || res.error.code || ''))) {
+    const { p_payment_link, ...legacyPayload } = payload;
+    res = await sb.rpc('superadmin_update_manager_billing', legacyPayload);
+  }
+  return res;
 }
 
 async function registerPayment30Days(managerId) {
@@ -224,7 +236,7 @@ async function registerPayment30Days(managerId) {
 
   State.loading = true;
   render();
-  const { data, error } = await getSb().rpc('superadmin_update_manager_billing', {
+  const { data, error } = await callUpdateManagerBilling({
     p_manager_id: managerId,
     p_plan_id: m.planId || 'essencial',
     p_monthly_fee: Number(m.monthlyFee || 97),
@@ -237,7 +249,9 @@ async function registerPayment30Days(managerId) {
   State.loading = false;
 
   if (error || !data?.ok) {
+    console.error('Erro superadmin_update_manager_billing:', error, data);
     showToast('Erro ao dar baixa: ' + (error?.message || data?.error || 'Falha'));
+    render();
     return;
   }
   showToast('Pagamento registrado! Vencimento atualizado e acesso ativo.');
@@ -264,7 +278,7 @@ async function saveEditModal(e) {
 
   State.loading = true;
   render();
-  const { data, error } = await getSb().rpc('superadmin_update_manager_billing', {
+  const { data, error } = await callUpdateManagerBilling({
     p_manager_id: m.id,
     p_plan_id: planId,
     p_monthly_fee: fee,
@@ -278,7 +292,9 @@ async function saveEditModal(e) {
   State.modal = null;
 
   if (error || !data?.ok) {
+    console.error('Erro saveEditModal:', error, data);
     showToast('Erro ao salvar: ' + (error?.message || data?.error || 'Falha'));
+    render();
     return;
   }
   showToast('Dados financeiros do gestor atualizados.');
