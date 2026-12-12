@@ -5335,157 +5335,87 @@ function printQrPosterModal(title, subtitle, url) {
   renderAll();
 }
 
-function generateCustomQrCode() {
-  const labelEl = document.getElementById('qrCustomLabelInput');
-  const urlEl = document.getElementById('qrCustomUrlInput');
-  const label = labelEl ? labelEl.value.trim() : '';
-  const url = urlEl ? urlEl.value.trim() : '';
-  if (!url) {
-    showToast('Informe o link ou texto para gerar o QR Code.');
-    return;
-  }
-  AppState.qrCustomLabel = label || 'QR Code Personalizado';
-  AppState.qrCustomUrl = url;
-  showToast('QR Code gerado!');
+function openPlatformQrModal(dest = 'home') {
+  const baseUrl = getBaseAppUrl();
+  const urls = {
+    home: `${baseUrl}/`,
+    planos: `${baseUrl}/?secao=planos`,
+    calculadora: `${baseUrl}/?secao=calculadora`,
+    signup: `${baseUrl}/?portal=admin&modo=signup`,
+    resident: `${baseUrl}/?portal=resident`
+  };
+  const titles = {
+    home: 'Acesse a Plataforma ProCondominios',
+    planos: 'Conheça os Planos ProCondominios',
+    calculadora: 'Simule seu Plano Ideal',
+    signup: 'Crie sua Conta de Síndico',
+    resident: 'Portal do Condômino'
+  };
+  const url = urls[dest] || urls.home;
+  const title = titles[dest] || titles.home;
+  const qrSrc = buildQrDataUrl(url, 7);
+
+  AppState.activeModal = {
+    title: '📲 QR Code da Plataforma',
+    html: `
+      <div style="text-align:center;">
+        <p style="font-size:13.5px;color:#475569;margin:0 0 14px;">
+          Mostre este QR Code para o novo cliente escanear com a câmera do celular e acessar direto a plataforma:
+        </p>
+        <div style="display:inline-block;padding:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:16px;margin-bottom:12px;">
+          <img src="${qrSrc}" alt="QR Code ProCondominios" style="width:220px;height:220px;display:block;background:#fff;border-radius:8px;" />
+        </div>
+        <div style="font-size:14px;font-weight:800;color:#0f172a;margin-bottom:4px;">${title}</div>
+        <div style="font-size:12px;color:#64748b;word-break:break-all;margin-bottom:16px;">${url}</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn-outline-sm" onclick="copyQrUrl('${escapeAttr(url)}')">📋 Copiar Link</button>
+          <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(url)}', 'qrcode-procondominios.gif')">⬇️ Baixar QR Code</button>
+          <button class="btn-solid-sm" onclick="printQrPosterModal('${escapeAttr(title)}', 'Aponte a câmera do seu celular para acessar a plataforma ProCondominios.', '${escapeAttr(url)}')">🖨️ Imprimir Cartaz A4</button>
+        </div>
+      </div>
+    `
+  };
   renderAll();
 }
 
 function renderAdmQRCodes() {
   const baseUrl = getBaseAppUrl();
-  const condos = AppState.db.condos || [];
-  const selectedCondo = AppState.qrSelectedCondo || 'Todos';
-  const condoSubtitle = selectedCondo !== 'Todos'
-    ? `Condomínio ${selectedCondo} — Acesse comunicados, documentos, reservas e chamados.`
-    : 'Acesse comunicados, documentos, reservas e abra chamados pelo celular.';
-  const waNum = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
-
-  const presets = [
-    {
-      id: 'resident',
-      badge: '🏠 Moradores',
-      title: selectedCondo !== 'Todos' ? `Portal do Condômino — ${selectedCondo}` : 'Portal do Condômino',
-      desc: 'Ideal para imprimir e colar nos elevadores, portaria e quadros de aviso.',
-      posterSub: condoSubtitle,
-      url: `${baseUrl}/?portal=resident`,
-      filename: 'qrcode-portal-morador.gif'
-    },
-    {
-      id: 'admin',
-      badge: '🧑‍💼 Gestão',
-      title: 'Acesso do Síndico / Gestor',
-      desc: 'Direciona direto para a tela de login administrativo.',
-      posterSub: 'Acesso rápido ao painel administrativo do Síndico / Gestor.',
-      url: `${baseUrl}/?portal=admin`,
-      filename: 'qrcode-acesso-gestor.gif'
-    },
-    {
-      id: 'inspector',
-      badge: '📋 Campo',
-      title: 'Acesso do Vistoriador',
-      desc: 'Para a equipe de campo abrir direto o login de vistorias.',
-      posterSub: 'Login direto da equipe de vistoria para checklists e fotos.',
-      url: `${baseUrl}/?portal=inspector`,
-      filename: 'qrcode-acesso-vistoriador.gif'
-    },
-    {
-      id: 'planos',
-      badge: '💎 Comercial',
-      title: 'Planos e Assinatura',
-      desc: 'Leva direto para a seção de planos na página inicial.',
-      posterSub: 'Conheça os planos Essencial, Profissional e Administradora do ProCondominios.',
-      url: `${baseUrl}/?secao=planos`,
-      filename: 'qrcode-planos.gif'
-    },
-    {
-      id: 'calculadora',
-      badge: '🧮 Simulador',
-      title: 'Calculadora de Plano Ideal',
-      desc: 'Direciona síndicos para simular condomínios, unidades e desconto por volume.',
-      posterSub: 'Simule quantos condomínios e unidades você administra e descubra seu plano.',
-      url: `${baseUrl}/?secao=calculadora`,
-      filename: 'qrcode-calculadora.gif'
-    },
-    {
-      id: 'whatsapp',
-      badge: '💬 Atendimento',
-      title: 'WhatsApp Comercial',
-      desc: 'Abre conversa direta no WhatsApp para tirar dúvidas ou contratar.',
-      posterSub: 'Fale direto com nossa equipe pelo WhatsApp.',
-      url: `https://wa.me/${waNum}?text=${encodeURIComponent('Olá! Vim pelo QR Code do ProCondominios e gostaria de mais informações.')}`,
-      filename: 'qrcode-whatsapp.gif'
-    }
+  const dest = AppState.qrSelectedCondo || 'home';
+  const options = [
+    { id: 'home', label: '🌐 Página Inicial (Novo Cliente)', title: 'Conheça a Plataforma ProCondominios', sub: 'Aponte a câmera do celular para conhecer a plataforma ProCondominios.', url: `${baseUrl}/` },
+    { id: 'signup', label: '📝 Criar Conta de Síndico', title: 'Crie sua Conta no ProCondominios', sub: 'Escaneie para cadastrar sua conta de Síndico / Gestor.', url: `${baseUrl}/?portal=admin&modo=signup` },
+    { id: 'planos', label: '💎 Planos e Assinatura', title: 'Planos ProCondominios', sub: 'Escaneie para ver os planos e valores da plataforma.', url: `${baseUrl}/?secao=planos` },
+    { id: 'calculadora', label: '🧮 Calculadora de Plano', title: 'Calculadora de Plano Ideal', sub: 'Escaneie para simular condomínios, unidades e descontos.', url: `${baseUrl}/?secao=calculadora` },
+    { id: 'resident', label: '🏠 Portal do Condômino', title: 'Portal do Condômino', sub: 'Escaneie para acessar comunicados, documentos, reservas e chamados.', url: `${baseUrl}/?portal=resident` }
   ];
-
-  const customUrl = AppState.qrCustomUrl || `${baseUrl}/?portal=resident`;
-  const customLabel = AppState.qrCustomLabel || 'QR Code Personalizado';
-  const customQrSrc = buildQrDataUrl(customUrl, 6);
+  const current = options.find(o => o.id === dest) || options[0];
+  const qrSrc = buildQrDataUrl(current.url, 7);
 
   return `
-    <div class="app-card" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 100%);border-color:#bfdbfe;">
-      <div>
-        <h4 style="font-size:16px;font-weight:800;color:#0f172a;margin:0;">Central de QR Codes para Acesso e Divulgação</h4>
-        <p style="font-size:13px;color:#475569;margin:3px 0 0;">Baixe a imagem ou imprima o cartaz A4 pronto para fixar em portarias, elevadores e apresentações comerciais.</p>
+    <div class="app-card" style="max-width:680px;margin:0 auto;text-align:center;padding:28px 24px;">
+      <span class="badge-blue" style="margin-bottom:8px;display:inline-block;">QR Code de Acesso à Plataforma</span>
+      <h3 style="font-size:20px;font-weight:800;color:#0f172a;margin:4px 0 6px;">Direcionar Novo Cliente para a Plataforma</h3>
+      <p style="font-size:13.5px;color:#475569;margin:0 0 18px;">
+        Escolha o destino abaixo e mostre o QR Code na tela, baixe a imagem ou imprima o cartaz A4.
+      </p>
+
+      <div class="filter-tabs" style="justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:20px;">
+        ${options.map(o => `
+          <button class="filter-pill ${current.id === o.id ? 'active' : ''}" onclick="AppState.qrSelectedCondo='${o.id}'; renderAll();">${o.label}</button>
+        `).join('')}
       </div>
-      ${condos.length > 0 ? `
-        <div style="display:flex;align-items:center;gap:8px;">
-          <label style="font-size:12.5px;font-weight:700;color:#475569;">Cartaz do condomínio:</label>
-          <select class="form-control" style="max-width:240px;" onchange="AppState.qrSelectedCondo=this.value; renderAll();">
-            <option value="Todos" ${selectedCondo === 'Todos' ? 'selected' : ''}>Padrão (Todos)</option>
-            ${condos.map(c => `<option value="${escapeAttr(c.name)}" ${selectedCondo === c.name ? 'selected' : ''}>${c.name}</option>`).join('')}
-          </select>
-        </div>
-      ` : ''}
-    </div>
 
-    <div class="cards-grid-list" style="margin-bottom:20px;">
-      ${presets.map(item => {
-        const qrSrc = buildQrDataUrl(item.url, 5);
-        return `
-          <div class="app-card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
-            <div>
-              <div class="card-row-top">
-                <span class="badge-blue">${item.badge}</span>
-              </div>
-              <div style="font-size:15.5px;font-weight:800;color:#0f172a;margin-top:4px;">${item.title}</div>
-              <p style="font-size:12.5px;color:#475569;margin:4px 0 12px;">${item.desc}</p>
-              <div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
-                <img src="${qrSrc}" alt="${escapeAttr(item.title)}" style="width:148px;height:148px;display:inline-block;border-radius:6px;background:#fff;padding:4px;" />
-                <div style="font-size:11px;color:#64748b;margin-top:6px;word-break:break-all;">${item.url}</div>
-              </div>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #f1f5f9;padding-top:10px;">
-              <button class="btn-outline-sm" onclick="copyQrUrl('${escapeAttr(item.url)}')">📋 Copiar Link</button>
-              <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(item.url)}', '${escapeAttr(item.filename)}')">⬇️ Baixar</button>
-              <button class="btn-solid-sm" onclick="printQrPosterModal('${escapeAttr(item.title)}', '${escapeAttr(item.posterSub)}', '${escapeAttr(item.url)}')">🖨️ Cartaz A4</button>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    </div>
+      <div style="display:inline-block;padding:18px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:18px;margin-bottom:14px;">
+        <img src="${qrSrc}" alt="${escapeAttr(current.title)}" style="width:230px;height:230px;display:block;background:#fff;border-radius:10px;padding:6px;" />
+      </div>
 
-    <div class="app-card">
-      <h4 style="font-size:15.5px;font-weight:800;color:#0f172a;margin:0 0 6px;">🔗 Gerador de QR Code Personalizado</h4>
-      <p style="font-size:12.5px;color:#475569;margin:0 0 14px;">Crie um QR Code para qualquer link externo (assembleia online, grupo, formulário, rede Wi-Fi da portaria, etc.).</p>
-      <div style="display:grid;grid-template-columns:1.3fr 0.7fr;gap:16px;align-items:center;" class="lp-tools-grid">
-        <div>
-          <div class="form-group">
-            <label class="form-label">Título do Cartaz</label>
-            <input type="text" id="qrCustomLabelInput" class="form-control" value="${escapeAttr(AppState.qrCustomLabel)}" placeholder="Ex: Assembleia Geral Extraordinária" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Link (URL) ou Texto</label>
-            <input type="text" id="qrCustomUrlInput" class="form-control" value="${escapeAttr(AppState.qrCustomUrl)}" placeholder="https://..." />
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn-solid-sm" onclick="generateCustomQrCode()">⚡ Gerar QR Code</button>
-            <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(customUrl)}', 'qrcode-personalizado.gif')">⬇️ Baixar</button>
-            <button class="btn-outline-sm" onclick="printQrPosterModal('${escapeAttr(customLabel)}', 'Escaneie o código abaixo com a câmera do seu celular.', '${escapeAttr(customUrl)}')">🖨️ Cartaz A4</button>
-          </div>
-        </div>
-        <div style="text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;">
-          <img src="${customQrSrc}" alt="QR Code Personalizado" style="width:156px;height:156px;display:inline-block;background:#fff;padding:4px;border-radius:6px;" />
-          <div style="font-size:11.5px;font-weight:700;color:#0f172a;margin-top:6px;">${customLabel}</div>
-        </div>
+      <div style="font-size:15px;font-weight:800;color:#0f172a;margin-bottom:4px;">${current.title}</div>
+      <div style="font-size:12px;color:#64748b;word-break:break-all;margin-bottom:18px;">${current.url}</div>
+
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button class="btn-outline-sm" onclick="copyQrUrl('${escapeAttr(current.url)}')">📋 Copiar Link</button>
+        <button class="btn-outline-sm" onclick="downloadQrCode('${escapeAttr(current.url)}', 'qrcode-procondominios-${current.id}.gif')">⬇️ Baixar QR Code</button>
+        <button class="btn-solid-sm" onclick="printQrPosterModal('${escapeAttr(current.title)}', '${escapeAttr(current.sub)}', '${escapeAttr(current.url)}')">🖨️ Imprimir Cartaz A4</button>
       </div>
     </div>
   `;
@@ -7692,13 +7622,14 @@ function applyUrlParamsNavigation() {
   if (typeof window === 'undefined' || typeof URLSearchParams === 'undefined') return null;
   const params = new URLSearchParams(window.location.search || '');
   const portal = (params.get('portal') || '').trim().toLowerCase();
+  const modo = (params.get('modo') || '').trim().toLowerCase();
   const secao = (params.get('secao') || '').trim().toLowerCase();
   const plano = (params.get('plano') || '').trim().toLowerCase();
 
   if (['resident', 'admin', 'inspector'].includes(portal) && !AppState.db.session?.isLoggedIn) {
     AppState.publicView = 'login';
     AppState.db.session.loginChoiceRole = portal;
-    AppState.db.session.authMode = 'login';
+    AppState.db.session.authMode = (portal === 'admin' && modo === 'signup') ? 'signup' : 'login';
     return null;
   }
 

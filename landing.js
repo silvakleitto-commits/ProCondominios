@@ -734,8 +734,9 @@ function renderLandingPage() {
             <strong>ProCondominios</strong>
             <span>Plataforma Web de Gestão para Síndicos Profissionais</span>
           </div>
-          <div style="display:flex;gap:16px;flex-wrap:wrap;">
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
             <a href="#lp-planos" onclick="event.preventDefault(); scrollToLandingSection('lp-planos')">Planos</a>
+            <a href="javascript:void(0)" onclick="openPlatformQrModal('home')">📲 QR Code da Plataforma</a>
             <a href="javascript:void(0)" onclick="openPortalFromLanding('admin', 'login')">Acesso Síndico</a>
             <a href="javascript:void(0)" onclick="openPortalFromLanding('resident', 'login')">Acesso Condômino</a>
           </div>
