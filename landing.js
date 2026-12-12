@@ -525,17 +525,17 @@ function renderLandingPage() {
 
           <div class="lp-steps-grid">
             <div class="lp-step-card">
-              <div class="lp-step-num">Dias 1 a 30</div>
+              <div class="lp-step-num">Passo 1</div>
               <h3>Diagnóstico e Cadastro</h3>
               <p>Crie sua conta de Síndico, cadastre seus condomínios, suba atas/regulamentos e faça a primeira vistoria técnica com fotos e laudo em PDF.</p>
             </div>
             <div class="lp-step-card">
-              <div class="lp-step-num">Dias 31 a 60</div>
+              <div class="lp-step-num">Passo 2</div>
               <h3>Implantação dos Moradores</h3>
               <p>Importe sua planilha de condôminos em lote (Excel/CSV), libere o acesso por CPF e centralize todos os chamados e reservas na plataforma.</p>
             </div>
             <div class="lp-step-card">
-              <div class="lp-step-num">Dias 61 a 90</div>
+              <div class="lp-step-num">Passo 3</div>
               <h3>Governança e Escala</h3>
               <p>Acompanhe indicadores operacionais, resolva pendências preventivas e apresente relatórios transparentes que valorizam o seu trabalho.</p>
             </div>
