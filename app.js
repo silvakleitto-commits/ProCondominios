@@ -2152,21 +2152,23 @@ function openForcePasswordChangeModal() {
       </p>
       <div class="form-group">
         <label class="form-label">Nova Senha (mínimo 6 caracteres)</label>
-        <input type="password" id="forceNewPass" class="form-control" placeholder="Digite a nova senha" minlength="6" required />
+        <input type="password" id="forceModalNewPass" class="form-control" placeholder="Digite a nova senha" minlength="6" required />
       </div>
       <div class="form-group">
         <label class="form-label">Confirmar Nova Senha</label>
-        <input type="password" id="forceConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
+        <input type="password" id="forceModalConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
       </div>
-      <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Acessar</button>
+      <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange('modal')">Salvar Nova Senha e Acessar</button>
     `
   };
   renderAll();
 }
 
-async function submitForcePasswordChange() {
-  const p1 = (document.getElementById('forceNewPass')?.value || '').trim();
-  const p2 = (document.getElementById('forceConfirmPass')?.value || '').trim();
+async function submitForcePasswordChange(source = 'modal') {
+  const newId = source === 'inline' ? 'forceInlineNewPass' : 'forceModalNewPass';
+  const confId = source === 'inline' ? 'forceInlineConfirmPass' : 'forceModalConfirmPass';
+  const p1 = (document.getElementById(newId)?.value || '').trim();
+  const p2 = (document.getElementById(confId)?.value || '').trim();
   if (p1.length < 6) {
     showToast('A nova senha deve ter pelo menos 6 caracteres.');
     return;
@@ -2196,6 +2198,14 @@ async function submitForcePasswordChange() {
 function renderAdminViewport() {
   const admin = AppState.db.currentUser?.admin;
   if (admin && admin.mustChangePassword && !admin.isInspector && !AppState.impersonatingManagerId) {
+    if (AppState.activeModal) {
+      return `
+        <div class="app-card" style="max-width:460px;margin:40px auto;padding:24px;text-align:center;">
+          <h3 style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:6px;">🔐 Troca de Senha Obrigatória</h3>
+          <p style="font-size:13px;color:#64748b;">Defina sua nova senha na janela aberta para liberar o painel.</p>
+        </div>
+      `;
+    }
     return `
       <div class="app-card" style="max-width:460px;margin:40px auto;padding:24px;">
         <h3 style="font-size:18px;font-weight:800;color:#0f172a;margin-bottom:8px;">🔐 Defina sua Nova Senha</h3>
@@ -2204,13 +2214,13 @@ function renderAdminViewport() {
         </p>
         <div class="form-group">
           <label class="form-label">Nova Senha</label>
-          <input type="password" id="forceNewPass" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required />
+          <input type="password" id="forceInlineNewPass" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required />
         </div>
         <div class="form-group">
           <label class="form-label">Confirmar Nova Senha</label>
-          <input type="password" id="forceConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
+          <input type="password" id="forceInlineConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
         </div>
-        <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Continuar</button>
+        <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange('inline')">Salvar Nova Senha e Continuar</button>
       </div>
     `;
   }
