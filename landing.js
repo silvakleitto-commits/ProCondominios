@@ -73,8 +73,8 @@ function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCyc
   const plan = plans.find(p => p.id === planId) || plans[0] || {
     id: planId,
     name: planId === 'essencial' ? 'Essencial' : planId === 'profissional' ? 'Profissional' : 'Administradora',
-    monthlyPrice: planId === 'essencial' ? 447 : planId === 'profissional' ? 1497 : 2497,
-    annualPrice: planId === 'essencial' ? 357 : planId === 'profissional' ? 1197 : 1997
+    monthlyPrice: planId === 'essencial' ? 97 : planId === 'profissional' ? 197 : 347,
+    annualPrice: planId === 'essencial' ? 79 : planId === 'profissional' ? 159 : 279
   };
 
   let volumeDiscount = 0;
@@ -87,8 +87,7 @@ function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCyc
   }
 
   const isAnnual = cycle === 'annual';
-  const unitBaseMonthly = Math.max(147, Math.round(units * 3));
-  const basePrice = isAnnual ? Math.round(unitBaseMonthly * 0.8) : unitBaseMonthly;
+  const basePrice = isAnnual ? plan.annualPrice : plan.monthlyPrice;
   const finalPrice = Math.round(basePrice * (1 - volumeDiscount / 100));
   const perUnit = units > 0 ? (finalPrice / units) : finalPrice;
 
