@@ -6,8 +6,8 @@
 const LandingState = {
   tourTab: 'syndic', // 'syndic' | 'resident' | 'inspection'
   billingCycle: 'monthly', // 'monthly' | 'annual'
-  calcFee: 650,
-  calcUnits: 80
+  calcCondos: 6,
+  calcInspectionsPerCondo: 2
 };
 
 function getWhatsAppNumber() {
@@ -59,24 +59,24 @@ function selectPlanForWhatsApp(planName, price) {
 }
 
 function updateLandingCalculator() {
-  const feeEl = document.getElementById('lpCalcFee');
-  const unitsEl = document.getElementById('lpCalcUnits');
-  const fee = Math.max(0, parseFloat(feeEl?.value) || 0);
-  const units = Math.max(0, parseInt(unitsEl?.value, 10) || 0);
+  const condosEl = document.getElementById('lpCalcCondos');
+  const inspEl = document.getElementById('lpCalcInspections');
+  const condos = Math.max(1, parseInt(condosEl?.value, 10) || 1);
+  const perCondo = Math.max(1, parseInt(inspEl?.value, 10) || 1);
 
-  LandingState.calcFee = fee;
-  LandingState.calcUnits = units;
+  LandingState.calcCondos = condos;
+  LandingState.calcInspectionsPerCondo = perCondo;
 
-  const monthlyBudget = fee * units;
-  const monthlySavings = monthlyBudget * 0.15;
-  const annualSavings = monthlySavings * 12;
+  const monthlyReports = condos * perCondo;
+  const monthlyHoursSaved = Math.round(monthlyReports * 1.5);
+  const annualHoursSaved = monthlyHoursSaved * 12;
 
+  const reportsEl = document.getElementById('lpCalcReportsOut');
   const monthlyEl = document.getElementById('lpCalcMonthlyOut');
   const annualEl = document.getElementById('lpCalcAnnualOut');
-  const budgetEl = document.getElementById('lpCalcBudgetOut');
-  if (monthlyEl) monthlyEl.textContent = formatBRL(monthlySavings);
-  if (annualEl) annualEl.textContent = formatBRL(annualSavings);
-  if (budgetEl) budgetEl.textContent = formatBRL(monthlyBudget);
+  if (reportsEl) reportsEl.textContent = `${monthlyReports} laudos`;
+  if (monthlyEl) monthlyEl.textContent = `${monthlyHoursSaved}h / mês`;
+  if (annualEl) annualEl.textContent = `${annualHoursSaved}h / ano`;
 }
 
 function submitLandingChecklistLead(e) {
@@ -89,25 +89,25 @@ function submitLandingChecklistLead(e) {
   }
 
   const items = [
-    '1. Conferência de extrato bancário vs. saldo do balancete mensal',
-    '2. Verificação de notas fiscais de todos os prestadores de serviço',
-    '3. Conferência dos recolhimentos de FGTS, INSS e impostos retidos',
-    '4. Checagem do saldo e movimentação do Fundo de Reserva',
-    '5. Análise da taxa de inadimplência e acordos vigentes',
-    '6. Validade do AVCB (Auto de Vistoria do Corpo de Bombeiros)',
-    '7. Laudo de manutenção preventiva de elevadores (RIA)',
-    '8. Limpeza semestral de caixas d’água e laudo de potabilidade',
-    '9. Recarga e teste hidrostático de extintores e mangueiras',
-    '10. Medição anual do SPDA (para-raios) e aterramento',
-    '11. Revisão de bombas de recalque, drenagem e gerador',
-    '12. Vigência e cobertura do seguro obrigatório da edificação',
-    '13. Comparativo de reajustes em contratos de portaria e limpeza',
-    '14. Registro fotográfico de áreas comuns e não-conformidades',
-    '15. Histórico de chamados de moradores e prazos de atendimento'
+    '1. Validade do AVCB (Auto de Vistoria do Corpo de Bombeiros)',
+    '2. Laudo de manutenção preventiva de elevadores (RIA)',
+    '3. Limpeza semestral de caixas d’água e laudo de potabilidade',
+    '4. Recarga e teste hidrostático de extintores e mangueiras',
+    '5. Medição anual do SPDA (para-raios) e aterramento elétrico',
+    '6. Revisão de bombas de recalque, drenagem e gerador',
+    '7. Funcionamento de portões eletrônicos, interfones e CFTV',
+    '8. Teste das luzes de emergência e sinalização de rotas de fuga',
+    '9. Inspeção de telhado, calhas, ralos e pontos de infiltração',
+    '10. Organização da casa de máquinas, barrilete e quadros elétricos',
+    '11. Segurança e conservação de playground, salão e áreas de lazer',
+    '12. Vigência do seguro obrigatório da edificação e atas em dia',
+    '13. Registro fotográfico de áreas comuns e não-conformidades',
+    '14. Triagem de chamados de moradores com fotos e prazos',
+    '15. Fechamento de pendências preventivas com laudo técnico em PDF'
   ];
 
   AppState.activeModal = {
-    title: 'Checklist de 15 Itens — Gestão e Conselho Fiscal',
+    title: 'Checklist Técnico de 15 Itens — Vistorias Condominiais',
     html: `
       <p style="font-size:13px;color:#059669;font-weight:700;margin-bottom:10px;">
         ✓ Material liberado para ${name} (${email})
@@ -197,7 +197,7 @@ function renderLandingTourMockup() {
             <li>✓ Índice de conformidade calculado automaticamente</li>
             <li>✓ Itens não marcados viram pendências na hora</li>
             <li>✓ Fotos comprimidas e organizadas por ambiente</li>
-            <li>✓ Exportação direta para PDF para prestação de contas</li>
+            <li>✓ Exportação direta para PDF para assembleias e histórico</li>
           </ul>
         </div>
         <div class="lp-tour-screen">
@@ -223,7 +223,7 @@ function renderLandingTourMockup() {
       <div class="lp-tour-info">
         <span class="lp-badge-blue">Painel do Síndico Profissional</span>
         <h3>Todos os seus condomínios em um único painel executivo</h3>
-        <p>Gerencie múltiplos condomínios, importe centenas de moradores via Excel/CSV com um clique e acompanhe chamados, pendências e finanças em tempo real.</p>
+        <p>Gerencie múltiplos condomínios, importe centenas de moradores via Excel/CSV com um clique e acompanhe chamados, vistorias e pendências em tempo real.</p>
         <ul class="lp-check-list">
           <li>✓ Multi-condomínios isolados e organizados na nuvem</li>
           <li>✓ Importação em lote de moradores (Excel, CSV ou texto)</li>
@@ -254,9 +254,9 @@ function renderLandingPage() {
   const isAnnual = LandingState.billingCycle === 'annual';
   const defaultWaMsg = 'Olá! Gostaria de conhecer os planos da plataforma ProCondominios para síndicos profissionais.';
 
-  const monthlyBudget = LandingState.calcFee * LandingState.calcUnits;
-  const monthlySavings = monthlyBudget * 0.15;
-  const annualSavings = monthlySavings * 12;
+  const monthlyReports = LandingState.calcCondos * LandingState.calcInspectionsPerCondo;
+  const monthlyHoursSaved = Math.round(monthlyReports * 1.5);
+  const annualHoursSaved = monthlyHoursSaved * 12;
 
   return `
     <div class="lp-page">
@@ -275,7 +275,7 @@ function renderLandingPage() {
             <a href="#lp-pilares" onclick="event.preventDefault(); scrollToLandingSection('lp-pilares')">Recursos</a>
             <a href="#lp-tour" onclick="event.preventDefault(); scrollToLandingSection('lp-tour')">Plataforma</a>
             <a href="#lp-planos" onclick="event.preventDefault(); scrollToLandingSection('lp-planos')">Planos</a>
-            <a href="#lp-calculadora" onclick="event.preventDefault(); scrollToLandingSection('lp-calculadora')">Calculadora</a>
+            <a href="#lp-calculadora" onclick="event.preventDefault(); scrollToLandingSection('lp-calculadora')">Simulador</a>
             <a href="#lp-contato" onclick="event.preventDefault(); scrollToLandingSection('lp-contato')">Contato</a>
           </nav>
 
@@ -293,7 +293,7 @@ function renderLandingPage() {
             <div class="lp-hero-pill">🚀 Sistema Web + PWA para Síndicos Profissionais e Administradoras</div>
             <h1>Gestão Condominial Transparente, Técnica e Sem Improvisos.</h1>
             <p class="lp-hero-sub">
-              A plataforma <strong>ProCondominios</strong> centraliza seus condomínios, vistorias com fotos e PDF, chamados de moradores e importação em lote — reduzindo custos, valorizando sua gestão e trazendo paz aos moradores.
+              A plataforma <strong>ProCondominios</strong> centraliza seus condomínios, vistorias com fotos e PDF, chamados com envio direto ao WhatsApp, documentos e reservas — valorizando sua gestão e trazendo transparência aos moradores.
             </p>
 
             <div class="lp-hero-ctas">
@@ -357,12 +357,12 @@ function renderLandingPage() {
       <section class="lp-metrics-strip">
         <div class="lp-container lp-metrics-grid">
           <div class="lp-metric-item">
-            <strong>+15%</strong>
-            <span>Economia média nos contratos revisados com controle técnico</span>
+            <strong>1 Clique</strong>
+            <span>Laudos técnicos de vistoria e relatórios gerenciais em PDF</span>
           </div>
           <div class="lp-metric-item">
             <strong>100%</strong>
-            <span>Transparência documental e histórico em nuvem</span>
+            <span>Transparência documental com atas e regulamentos por condomínio</span>
           </div>
           <div class="lp-metric-item">
             <strong>&lt; 24h</strong>
@@ -382,9 +382,9 @@ function renderLandingPage() {
 
           <div class="lp-pillars-grid">
             <div class="lp-pillar-card">
-              <div class="lp-pillar-icon blue">📊</div>
-              <h3>Prestação de Contas e Documentos</h3>
-              <p>Fim das pastas físicas confusas. Atas, regulamentos, balancetes e documentos oficiais acessíveis 24/7 pelo celular do morador.</p>
+              <div class="lp-pillar-icon blue">📁</div>
+              <h3>Documentos e Comunicados</h3>
+              <p>Fim das pastas físicas confusas. Atas, regulamentos internos e comunicados segmentados por condomínio, acessíveis 24/7 no celular do morador.</p>
             </div>
             <div class="lp-pillar-card">
               <div class="lp-pillar-icon green">📋</div>
@@ -393,8 +393,8 @@ function renderLandingPage() {
             </div>
             <div class="lp-pillar-card">
               <div class="lp-pillar-icon amber">🔧</div>
-              <h3>Chamados com Mídia e Prazos</h3>
-              <p>Moradores abrem chamados com foto direto do celular. Cada solicitação gera uma pendência rastreável até a conclusão.</p>
+              <h3>Chamados e Emergências</h3>
+              <p>Moradores abrem chamados com foto direto do celular. Cada solicitação vira pendência rastreável com envio direto para o WhatsApp.</p>
             </div>
             <div class="lp-pillar-card">
               <div class="lp-pillar-icon purple">👥</div>
@@ -502,40 +502,40 @@ function renderLandingPage() {
         </div>
       </section>
 
-      <!-- Seção 6: Calculadora de Economia + Isca Digital -->
+      <!-- Seção 6: Simulador Operacional + Checklist Técnico -->
       <section id="lp-calculadora" class="lp-section lp-bg-soft">
         <div class="lp-container lp-tools-grid">
-          <!-- Calculadora -->
+          <!-- Simulador -->
           <div class="lp-tool-card">
-            <span class="lp-tag">Calculadora de Retorno</span>
-            <h3>Quanto um condomínio pode economizar com gestão técnica?</h3>
+            <span class="lp-tag">Simulador de Produtividade</span>
+            <h3>Quanto tempo sua gestão economiza com vistorias digitais?</h3>
             <p style="font-size:13.5px;color:#475569;margin-bottom:16px;">
-              Simule o potencial de economia (estimativa de 15% com manutenção preventiva e revisão contratual) para apresentar em assembleia.
+              Simule quantos laudos em PDF sua carteira gera por mês e o tempo economizado trocando planilhas e relatórios manuais pelo ProCondominios.
             </p>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
               <div>
-                <label class="form-label">Taxa condominial média (R$)</label>
-                <input type="number" id="lpCalcFee" class="form-control" value="${LandingState.calcFee}" oninput="updateLandingCalculator()" />
+                <label class="form-label">Condomínios na carteira</label>
+                <input type="number" id="lpCalcCondos" class="form-control" min="1" value="${LandingState.calcCondos}" oninput="updateLandingCalculator()" />
               </div>
               <div>
-                <label class="form-label">Número de unidades</label>
-                <input type="number" id="lpCalcUnits" class="form-control" value="${LandingState.calcUnits}" oninput="updateLandingCalculator()" />
+                <label class="form-label">Vistorias/mês por prédio</label>
+                <input type="number" id="lpCalcInspections" class="form-control" min="1" value="${LandingState.calcInspectionsPerCondo}" oninput="updateLandingCalculator()" />
               </div>
             </div>
 
             <div class="lp-calc-results">
               <div>
-                <small>Orçamento mensal</small>
-                <strong id="lpCalcBudgetOut">${formatBRL(monthlyBudget)}</strong>
+                <small>Laudos gerados</small>
+                <strong id="lpCalcReportsOut">${monthlyReports} laudos</strong>
               </div>
               <div>
-                <small>Economia mensal est.</small>
-                <strong id="lpCalcMonthlyOut" style="color:#059669;">${formatBRL(monthlySavings)}</strong>
+                <small>Tempo economizado</small>
+                <strong id="lpCalcMonthlyOut" style="color:#059669;">${monthlyHoursSaved}h / mês</strong>
               </div>
               <div>
-                <small>Economia anual est.</small>
-                <strong id="lpCalcAnnualOut" style="color:#1d4ed8;">${formatBRL(annualSavings)}</strong>
+                <small>Ganho anual est.</small>
+                <strong id="lpCalcAnnualOut" style="color:#1d4ed8;">${annualHoursSaved}h / ano</strong>
               </div>
             </div>
           </div>
@@ -543,9 +543,9 @@ function renderLandingPage() {
           <!-- Isca Digital -->
           <div class="lp-tool-card">
             <span class="lp-tag" style="background:#d1fae5;color:#047857;">Material Gratuito</span>
-            <h3>Checklist de 15 Itens para Vistorias e Prestação de Contas</h3>
+            <h3>Checklist Técnico de 15 Itens para Vistorias</h3>
             <p style="font-size:13.5px;color:#475569;margin-bottom:16px;">
-              Baixe gratuitamente o roteiro completo que síndicos profissionais e conselhos fiscais usam para auditar contas e evitar passivos.
+              Baixe gratuitamente o roteiro completo que síndicos profissionais e vistoriadores usam em campo para não deixar nenhuma pendência passar.
             </p>
 
             <form onsubmit="submitLandingChecklistLead(event)" style="display:flex;flex-direction:column;gap:10px;">
@@ -606,7 +606,7 @@ function renderLandingPage() {
                 <select id="lpQuoteChallenge" class="form-control">
                   <option value="Organizar vistorias e laudos">Organizar vistorias e laudos</option>
                   <option value="Centralizar chamados de moradores">Centralizar chamados de moradores</option>
-                  <option value="Transparência e prestação de contas">Transparência e prestação de contas</option>
+                  <option value="Organizar documentos e comunicados">Organizar documentos e comunicados</option>
                   <option value="Escalar carteira de condomínios">Escalar carteira de condomínios</option>
                   <option value="Primeira plataforma profissional">Primeira plataforma profissional</option>
                 </select>
