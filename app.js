@@ -2145,17 +2145,18 @@ function renderAdminBillingBanner() {
 function openForcePasswordChangeModal() {
   AppState.activeModal = {
     title: '🔐 Alterar Senha Após Reset',
+    noClose: true,
     html: `
       <p style="font-size:13px;color:#475569;margin-bottom:14px;">
         Sua senha foi redefinida pelo suporte da plataforma. Por segurança, defina uma <strong>nova senha pessoal</strong> para continuar usando o sistema.
       </p>
       <div class="form-group">
         <label class="form-label">Nova Senha (mínimo 6 caracteres)</label>
-        <input type="password" id="forceNewPass" class="input-field" placeholder="Digite a nova senha" minlength="6" required />
+        <input type="password" id="forceNewPass" class="form-control" placeholder="Digite a nova senha" minlength="6" required />
       </div>
       <div class="form-group">
         <label class="form-label">Confirmar Nova Senha</label>
-        <input type="password" id="forceConfirmPass" class="input-field" placeholder="Repita a nova senha" minlength="6" required />
+        <input type="password" id="forceConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
       </div>
       <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Acessar</button>
     `
@@ -2187,7 +2188,7 @@ async function submitForcePasswordChange() {
     AppState.db.currentUser.admin.mustChangePassword = false;
     window.CondoData.saveDB(AppState.db);
   }
-  closeModal();
+  AppState.activeModal = null;
   showToast('Senha alterada com sucesso! Bem-vindo ao ProCondomínios.');
   renderAll();
 }
@@ -2203,11 +2204,11 @@ function renderAdminViewport() {
         </p>
         <div class="form-group">
           <label class="form-label">Nova Senha</label>
-          <input type="password" id="forceNewPass" class="input-field" placeholder="Mínimo 6 caracteres" minlength="6" required />
+          <input type="password" id="forceNewPass" class="form-control" placeholder="Mínimo 6 caracteres" minlength="6" required />
         </div>
         <div class="form-group">
           <label class="form-label">Confirmar Nova Senha</label>
-          <input type="password" id="forceConfirmPass" class="input-field" placeholder="Repita a nova senha" minlength="6" required />
+          <input type="password" id="forceConfirmPass" class="form-control" placeholder="Repita a nova senha" minlength="6" required />
         </div>
         <button class="btn-primary-blue" style="width:100%;" onclick="submitForcePasswordChange()">Salvar Nova Senha e Continuar</button>
       </div>
@@ -5650,13 +5651,13 @@ function renderModal(modalObj) {
     ? 'max-width:96vw;width:96vw;height:90vh;max-height:90vh;display:flex;flex-direction:column;'
     : '';
   return `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-backdrop" ${modalObj.noClose ? '' : 'onclick="if(event.target===this) closeModal()"'}>
       <div class="modal-sheet" style="${sheetStyle}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;">
           <h3 style="font-size:17px;font-weight:800;color:#0f172a;margin:0;">${modalObj.title}</h3>
           <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
             ${modalObj.headerActions || ''}
-            <button class="back-icon-btn" onclick="closeModal()">✕</button>
+            ${modalObj.noClose ? '' : '<button class="back-icon-btn" onclick="closeModal()">✕</button>'}
           </div>
         </div>
         ${modalObj.html}
@@ -7891,7 +7892,19 @@ async function refreshAdminWorkspaceCloud(skipRenderIfModal = false) {
       AppState.db.documents = workspace.documents;
       AppState.db.spaces = workspace.spaces;
       AppState.db.notices = workspace.notices;
+      if (workspace.profileStatus && AppState.db.currentUser.admin) {
+        if (workspace.profileStatus.access_paused) {
+          showToast(workspace.profileStatus.paused_reason || 'Acesso suspenso.');
+          logoutSession();
+          return;
+        }
+        AppState.db.currentUser.admin.mustChangePassword = Boolean(workspace.profileStatus.must_change_password);
+      }
       window.CondoData.saveDB(AppState.db);
+      if (AppState.db.currentUser.admin?.mustChangePassword && !AppState.activeModal) {
+        openForcePasswordChangeModal();
+        return;
+      }
       if (!(skipRenderIfModal && AppState.activeModal)) {
         renderAll();
       }

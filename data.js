@@ -295,7 +295,8 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     pendingsRes,
     documentsRes,
     spacesRes,
-    noticesRes
+    noticesRes,
+    profileRes
   ] = await Promise.all([
     sb.from('condos').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
     sb.from('residents').select('id,syndic_id,condo_id,condo_name,full_name,cpf,email,unit,status,created_at').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
@@ -305,10 +306,11 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     sb.from('pendings').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
     sb.from('documents').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
     sb.from('spaces').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: true }),
-    sb.from('notices').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false })
+    sb.from('notices').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
+    sb.from('profiles').select('must_change_password,access_paused,paused_reason').eq('id', syndicId).maybeSingle()
   ]);
 
-  return mapSyndicWorkspaceRows({
+  const ws = mapSyndicWorkspaceRows({
     condos: condosRes.data || [],
     residents: residentsRes.data || [],
     boletos: boletosRes.data || [],
@@ -319,6 +321,8 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     spaces: spacesRes.data || [],
     notices: noticesRes.data || []
   });
+  ws.profileStatus = profileRes?.data || null;
+  return ws;
 }
 
 function mapSyndicWorkspaceRows({ condos, residents, boletos, tickets, inspections, pendings, documents, spaces, notices }) {
