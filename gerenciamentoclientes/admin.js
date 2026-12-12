@@ -26,6 +26,7 @@ const State = {
     msg_template_overdue: 'Olá {nome}! Constatamos pendência no plano *{plano}* (R$ {valor}, vencimento {vencimento}). Regularize em {link_pagamento} para evitar ou reativar a suspensão em cascata da sua equipe e moradores.'
   },
   logs: [],
+  inviteCodes: [],
   modal: null,
   supportModal: null,
   passwordResetModal: null,
@@ -85,6 +86,7 @@ function getPlanLabel(planId) {
 function getManagerCategory(m) {
   const days = daysUntil(m.dueDate);
   const notifyDays = Number(State.settings?.notify_days_before ?? 3);
+  if (m.billingStatus === 'Aguardando Pagamento') return 'aguardando';
   if (m.accessPaused) return 'pausados';
   if (m.billingStatus === 'Em débito' || days < 0) return 'debito';
   if (m.billingStatus === 'Trial') return 'trial';
@@ -173,7 +175,60 @@ async function loadDashboard() {
   State.managers = Array.isArray(data.managers) ? data.managers : [];
   if (data.settings) State.settings = { ...State.settings, ...data.settings };
   State.logs = Array.isArray(data.logs) ? data.logs : [];
+  State.inviteCodes = Array.isArray(data.inviteCodes) ? data.inviteCodes : [];
   render();
+}
+
+function generateInviteCodeString() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+  const el = document.getElementById('icCode');
+  if (el) el.value = 'PRO-' + suffix;
+}
+
+async function createInviteCode(e) {
+  e.preventDefault();
+  const code = (document.getElementById('icCode')?.value || '').trim().toUpperCase();
+  const planId = document.getElementById('icPlan')?.value || 'essencial';
+  const trialDays = Number(document.getElementById('icDays')?.value || 14);
+  const maxUses = Number(document.getElementById('icMaxUses')?.value || 1);
+  const note = (document.getElementById('icNote')?.value || '').trim();
+  if (code.length < 4) {
+    showToast('Informe um código com pelo menos 4 caracteres.');
+    return;
+  }
+  State.loading = true;
+  render();
+  const { data, error } = await getSb().rpc('superadmin_create_invite_code', {
+    p_code: code,
+    p_plan_id: planId,
+    p_trial_days: trialDays,
+    p_max_uses: maxUses,
+    p_note: note
+  });
+  State.loading = false;
+  if (error || !data?.ok) {
+    showToast('Erro ao criar código: ' + (error?.message || data?.error || 'Falha'));
+    render();
+    return;
+  }
+  showToast(`Código ${data.code} criado com sucesso!`);
+  await loadDashboard();
+}
+
+async function toggleInviteCode(code, active) {
+  State.loading = true;
+  render();
+  const { data, error } = await getSb().rpc('superadmin_toggle_invite_code', { p_code: code, p_active: active });
+  State.loading = false;
+  if (error || !data?.ok) {
+    showToast('Erro ao atualizar código: ' + (error?.message || data?.error || 'Falha'));
+    render();
+    return;
+  }
+  showToast(active ? `Código ${code} reativado.` : `Código ${code} desativado.`);
+  await loadDashboard();
 }
 
 async function toggleCascadePause(managerId, pause, skipConfirm = false, customReason = '') {
@@ -575,12 +630,13 @@ function renderLogin() {
 
 function renderClientesTab() {
   const total = State.managers.length;
-  const pausados = State.managers.filter(m => m.accessPaused).length;
+  const aguardando = State.managers.filter(m => getManagerCategory(m) === 'aguardando').length;
+  const pausados = State.managers.filter(m => getManagerCategory(m) === 'pausados').length;
   const trial = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'trial').length;
   const debito = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'debito').length;
   const venceBreve = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'vence_breve').length;
   const emDia = State.managers.filter(m => !m.accessPaused && getManagerCategory(m) === 'em_dia').length;
-  const mrr = State.managers.filter(m => !m.accessPaused && m.billingStatus !== 'Trial').reduce((acc, m) => acc + Number(m.monthlyFee || 0), 0);
+  const mrr = State.managers.filter(m => !m.accessPaused && m.billingStatus !== 'Trial' && m.billingStatus !== 'Aguardando Pagamento').reduce((acc, m) => acc + Number(m.monthlyFee || 0), 0);
   const pausedImpacted = State.managers.filter(m => m.accessPaused).reduce((acc, m) => acc + Number(m.residentCount || 0) + Number(m.teamCount || 0), 0);
 
   const q = State.search.trim().toLowerCase();
@@ -596,7 +652,7 @@ function renderClientesTab() {
       <div class="kpi-card">
         <div class="kpi-label">Total de Gestores</div>
         <div class="kpi-value">${total}</div>
-        <div class="kpi-sub">${emDia} em dia · ${trial} em Trial · ${venceBreve} vencendo</div>
+        <div class="kpi-sub">${emDia} em dia · ${trial} Trial · ${aguardando} aguardando</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Em Débito / Atraso</div>
@@ -605,7 +661,7 @@ function renderClientesTab() {
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Acessos Pausados</div>
-        <div class="kpi-value" style="color:var(--amber);">${pausados}</div>
+        <div class="kpi-value" style="color:var(--amber);">${pausados + aguardando}</div>
         <div class="kpi-sub">${pausedImpacted} moradores/equipe suspensos em cascata</div>
       </div>
       <div class="kpi-card">
@@ -619,6 +675,7 @@ function renderClientesTab() {
       <div class="toolbar">
         <div class="filter-pills">
           <button class="pill ${State.filter === 'todos' ? 'active' : ''}" onclick="State.filter='todos';render()">Todos (${total})</button>
+          <button class="pill ${State.filter === 'aguardando' ? 'active' : ''}" onclick="State.filter='aguardando';render()">⏳ Aguardando Pagto (${aguardando})</button>
           <button class="pill ${State.filter === 'trial' ? 'active' : ''}" onclick="State.filter='trial';render()">🧪 Trial (${trial})</button>
           <button class="pill ${State.filter === 'em_dia' ? 'active' : ''}" onclick="State.filter='em_dia';render()">Em dia (${emDia})</button>
           <button class="pill ${State.filter === 'vence_breve' ? 'active' : ''}" onclick="State.filter='vence_breve';render()">Vence em breve (${venceBreve})</button>
@@ -647,15 +704,17 @@ function renderClientesTab() {
               const pCfg = getPlanConfig(m.planId);
               const condoLimitHit = Number(m.condoCount || 0) >= pCfg.maxCondos;
               const unitLimitHit = Number(m.residentCount || 0) >= pCfg.maxUnits;
-              const statusBadge = m.accessPaused
-                ? `<span class="badge badge-red">⏸️ Pausado (Cascata)</span>`
-                : cat === 'debito'
-                  ? `<span class="badge badge-red">⚠️ Em débito</span>`
-                  : cat === 'trial'
-                    ? `<span class="badge" style="background:#dbeafe;color:#1e40af;">🧪 Trial (${Math.max(0, days)}d)</span>`
-                    : cat === 'vence_breve'
-                      ? `<span class="badge badge-amber">⏳ Vence em ${days}d</span>`
-                      : `<span class="badge badge-green">✅ Em dia</span>`;
+              const statusBadge = cat === 'aguardando'
+                ? `<span class="badge badge-amber">⏳ Aguardando Pagto</span>`
+                : m.accessPaused
+                  ? `<span class="badge badge-red">⏸️ Pausado (Cascata)</span>`
+                  : cat === 'debito'
+                    ? `<span class="badge badge-red">⚠️ Em débito</span>`
+                    : cat === 'trial'
+                      ? `<span class="badge" style="background:#dbeafe;color:#1e40af;">🧪 Trial (${Math.max(0, days)}d)</span>`
+                      : cat === 'vence_breve'
+                        ? `<span class="badge badge-amber">⏳ Vence em ${days}d</span>`
+                        : `<span class="badge badge-green">✅ Em dia</span>`;
               const dueHint = days < 0
                 ? `<span style="color:#dc2626;font-weight:700;">${Math.abs(days)}d em atraso</span>`
                 : days === 0
@@ -977,6 +1036,99 @@ function renderPasswordResetModal() {
   `;
 }
 
+function renderCodigosTab() {
+  return `
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="font-size:16px;font-weight:800;margin-bottom:6px;">🎟️ Gerar Código de Liberação (Trial)</h3>
+        <p style="font-size:12.5px;color:#64748b;margin-bottom:14px;">
+          Novos cadastros sem código entram pausados como <strong>Aguardando Pagamento</strong>. Gere um código abaixo para liberar o período de teste apenas para clientes autorizados.
+        </p>
+        <form onsubmit="createInviteCode(event)">
+          <div class="form-group">
+            <label class="form-label">Código de Convite / Liberação</label>
+            <div style="display:flex;gap:8px;">
+              <input id="icCode" class="input" placeholder="Ex: PRO-VIP14" style="text-transform:uppercase;font-weight:700;" required />
+              <button type="button" class="btn btn-outline" onclick="generateInviteCodeString()">🎲 Gerar</button>
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Plano Liberado</label>
+              <select id="icPlan" class="input">
+                <option value="essencial">Essencial</option>
+                <option value="profissional">Profissional</option>
+                <option value="administradora">Administradora</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Dias de Trial</label>
+              <input id="icDays" type="number" min="1" max="90" class="input" value="${Number(State.settings?.trial_days ?? 14)}" required />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Máximo de Usos</label>
+              <input id="icMaxUses" type="number" min="1" max="500" class="input" value="1" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Observação (opcional)</label>
+              <input id="icNote" class="input" placeholder="Ex: Síndico João - WhatsApp" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">➕ Criar Código de Liberação</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:16px;font-weight:800;margin-bottom:12px;">📋 Códigos Criados (${State.inviteCodes.length})</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Plano / Trial</th>
+                <th>Usos</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${State.inviteCodes.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:24px;">Nenhum código criado ainda.</td></tr>` : State.inviteCodes.map(ic => {
+                const exhausted = Number(ic.uses_count || 0) >= Number(ic.max_uses || 1);
+                const statusBadge = !ic.active
+                  ? `<span class="badge badge-slate">Inativo</span>`
+                  : exhausted
+                    ? `<span class="badge badge-amber">Esgotado</span>`
+                    : `<span class="badge badge-green">Ativo</span>`;
+                return `
+                  <tr>
+                    <td>
+                      <strong style="font-family:monospace;font-size:13.5px;">${escapeHtml(ic.code)}</strong>
+                      ${ic.note ? `<div style="font-size:11.5px;color:#64748b;">${escapeHtml(ic.note)}</div>` : ''}
+                    </td>
+                    <td>${escapeHtml(getPlanLabel(ic.plan_id))} · ${ic.trial_days}d</td>
+                    <td>${ic.uses_count || 0} / ${ic.max_uses || 1}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                      <div style="display:flex;gap:6px;">
+                        <button class="btn btn-outline btn-sm" onclick="copyTempPassword('${escapeHtml(ic.code)}')">📋</button>
+                        ${ic.active
+                          ? `<button class="btn btn-danger btn-sm" onclick="toggleInviteCode('${escapeHtml(ic.code)}', false)">Desativar</button>`
+                          : `<button class="btn btn-success btn-sm" onclick="toggleInviteCode('${escapeHtml(ic.code)}', true)">Reativar</button>`}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
@@ -994,6 +1146,7 @@ function render() {
       </div>
       <div class="nav-tabs">
         <button class="nav-tab ${State.tab === 'clientes' ? 'active' : ''}" onclick="State.tab='clientes';render()">👥 Clientes & Assinaturas</button>
+        <button class="nav-tab ${State.tab === 'codigos' ? 'active' : ''}" onclick="State.tab='codigos';render()">🎟️ Códigos de Liberação</button>
         <button class="nav-tab ${State.tab === 'whatsapp' ? 'active' : ''}" onclick="State.tab='whatsapp';render()">📲 Automação & Régua</button>
         <button class="nav-tab ${State.tab === 'historico' ? 'active' : ''}" onclick="State.tab='historico';render()">📜 Histórico</button>
         <button class="nav-tab" onclick="loadDashboard()">🔄 Atualizar</button>
@@ -1003,7 +1156,7 @@ function render() {
     </header>
     <main class="container">
       ${State.loading ? `<div style="margin-bottom:12px;font-size:13px;font-weight:600;color:#2563eb;">⏳ Sincronizando com Supabase...</div>` : ''}
-      ${State.tab === 'clientes' ? renderClientesTab() : State.tab === 'whatsapp' ? renderWhatsAppTab() : renderHistoricoTab()}
+      ${State.tab === 'clientes' ? renderClientesTab() : State.tab === 'codigos' ? renderCodigosTab() : State.tab === 'whatsapp' ? renderWhatsAppTab() : renderHistoricoTab()}
     </main>
     ${renderEditModal()}
     ${renderSupportModal()}

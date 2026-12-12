@@ -171,9 +171,13 @@ function isCloudEnabled() {
   return Boolean(getSupabaseClient());
 }
 
-async function signupSyndicCloud({ fullName, cpf, email, phone, password }) {
+async function signupSyndicCloud({ fullName, cpf, email, phone, password, planId = 'essencial', inviteCode = '' }) {
   const sb = getSupabaseClient();
   if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+
+  const chosenPlan = planId || 'essencial';
+  const feeMap = { essencial: 97, profissional: 197, administradora: 347 };
+  const chosenFee = feeMap[chosenPlan] || 97;
 
   const { data, error } = await sb.auth.signUp({
     email,
@@ -187,8 +191,13 @@ async function signupSyndicCloud({ fullName, cpf, email, phone, password }) {
   const user = data.user;
   if (!user) return { ok: false, error: 'Não foi possível criar o usuário.' };
 
+  let activatedWithCode = false;
+  let trialDays = 0;
+  let activePlanId = chosenPlan;
+  let invalidCodeWarning = '';
+
   if (data.session) {
-    const trialDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    const todayIso = new Date().toISOString().slice(0, 10);
     const { error: profErr } = await sb.from('profiles').upsert({
       id: user.id,
       full_name: fullName,
@@ -196,17 +205,40 @@ async function signupSyndicCloud({ fullName, cpf, email, phone, password }) {
       email,
       phone: phone || '',
       role: 'admin',
-      plan_id: 'essencial',
-      monthly_fee: 97,
-      billing_status: 'Trial',
-      due_date: trialDue
+      plan_id: chosenPlan,
+      monthly_fee: chosenFee,
+      billing_status: 'Aguardando Pagamento',
+      due_date: todayIso,
+      access_paused: true,
+      paused_reason: 'Cadastro recebido! Conclua a assinatura ou informe um código de liberação ao suporte para ativar seu acesso.'
     });
     if (profErr) return { ok: false, error: profErr.message };
+
+    const cleanCode = String(inviteCode || '').trim();
+    if (cleanCode) {
+      const { data: codeRes, error: codeErr } = await sb.rpc('redeem_invite_code_for_syndic', { p_code: cleanCode });
+      if (!codeErr && codeRes && codeRes.ok) {
+        activatedWithCode = true;
+        trialDays = Number(codeRes.trialDays || 14);
+        activePlanId = codeRes.planId || chosenPlan;
+      } else {
+        invalidCodeWarning = codeRes?.error || codeErr?.message || 'Código de liberação inválido.';
+      }
+    }
+
+    if (!activatedWithCode) {
+      await sb.auth.signOut().catch(() => {});
+    }
   }
 
   return {
     ok: true,
     needsEmailConfirm: !data.session,
+    pendingPayment: Boolean(data.session && !activatedWithCode),
+    activatedWithCode,
+    trialDays,
+    planId: activePlanId,
+    invalidCodeWarning,
     userId: user.id
   };
 }

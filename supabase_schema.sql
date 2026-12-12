@@ -763,6 +763,10 @@ begin
     'logs', coalesce((
       select jsonb_agg(to_jsonb(l) order by l.created_at desc)
       from (select * from public.billing_logs order by created_at desc limit 100) l
+    ), '[]'::jsonb),
+    'inviteCodes', coalesce((
+      select jsonb_agg(to_jsonb(ic) order by ic.created_at desc)
+      from public.invite_codes ic
     ), '[]'::jsonb)
   );
 end;
@@ -1058,12 +1062,154 @@ begin
 end;
 $$;
 
+-- 6. Códigos de Liberação / Convite (Controle de Trial e Assinatura)
+create table if not exists public.invite_codes (
+  code text primary key,
+  plan_id text not null default 'essencial',
+  trial_days integer not null default 14,
+  max_uses integer not null default 1,
+  uses_count integer not null default 0,
+  active boolean not null default true,
+  note text not null default '',
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.invite_codes enable row level security;
+
+drop policy if exists "Superadmin manages invite_codes" on public.invite_codes;
+create policy "Superadmin manages invite_codes" on public.invite_codes
+  for all using (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  )
+  with check (
+    exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'superadmin')
+  );
+
+create or replace function public.superadmin_create_invite_code(
+  p_code text,
+  p_plan_id text default 'essencial',
+  p_trial_days integer default 14,
+  p_max_uses integer default 1,
+  p_note text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+  v_clean text := upper(regexp_replace(coalesce(p_code, ''), '\s+', '', 'g'));
+begin
+  select exists(select 1 from public.profiles where id = auth.uid() and role = 'superadmin') into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+  if length(v_clean) < 4 then
+    return jsonb_build_object('ok', false, 'error', 'O código deve ter pelo menos 4 caracteres.');
+  end if;
+
+  insert into public.invite_codes (code, plan_id, trial_days, max_uses, note, created_by)
+  values (v_clean, coalesce(nullif(p_plan_id, ''), 'essencial'), greatest(1, coalesce(p_trial_days, 14)), greatest(1, coalesce(p_max_uses, 1)), coalesce(p_note, ''), auth.uid());
+
+  return jsonb_build_object('ok', true, 'code', v_clean);
+exception when unique_violation then
+  return jsonb_build_object('ok', false, 'error', 'Este código já existe.');
+end;
+$$;
+
+create or replace function public.superadmin_toggle_invite_code(
+  p_code text,
+  p_active boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+begin
+  select exists(select 1 from public.profiles where id = auth.uid() and role = 'superadmin') into v_is_super;
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Não autorizado.');
+  end if;
+  update public.invite_codes set active = p_active where code = upper(trim(p_code));
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.redeem_invite_code_for_syndic(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_clean text := upper(regexp_replace(coalesce(p_code, ''), '\s+', '', 'g'));
+  v_ic public.invite_codes%rowtype;
+  v_fee numeric;
+  v_due date;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'Usuário não autenticado.');
+  end if;
+  if v_clean = '' then
+    return jsonb_build_object('ok', false, 'error', 'Código não informado.');
+  end if;
+
+  select * into v_ic from public.invite_codes
+  where code = v_clean and active = true and uses_count < max_uses
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'Código de liberação inválido, expirado ou já utilizado.');
+  end if;
+
+  v_fee := case v_ic.plan_id
+    when 'profissional' then 197
+    when 'administradora' then 347
+    else 97
+  end;
+  v_due := (current_date + make_interval(days => greatest(1, coalesce(v_ic.trial_days, 14))))::date;
+
+  update public.invite_codes
+  set uses_count = uses_count + 1
+  where code = v_ic.code;
+
+  update public.profiles
+  set plan_id = v_ic.plan_id,
+      monthly_fee = v_fee,
+      billing_status = 'Trial',
+      due_date = v_due,
+      access_paused = false,
+      paused_reason = ''
+  where id = v_uid;
+
+  insert into public.billing_logs (id, manager_id, manager_name, action_type, details)
+  values (
+    'LOG-' || extract(epoch from now())::bigint || '-' || substr(md5(random()::text), 1, 5),
+    v_uid,
+    coalesce((select full_name from public.profiles where id = v_uid), ''),
+    'invite_code',
+    format('Trial (%s dias) liberado via código %s (Plano %s).', v_ic.trial_days, v_ic.code, v_ic.plan_id)
+  );
+
+  return jsonb_build_object('ok', true, 'planId', v_ic.plan_id, 'trialDays', v_ic.trial_days, 'dueDate', v_due);
+end;
+$$;
+
 grant execute on function public.superadmin_list_managers() to authenticated;
 grant execute on function public.superadmin_toggle_manager_access(uuid, boolean, text) to authenticated;
 grant execute on function public.superadmin_update_manager_billing(uuid, text, numeric, date, text, text, boolean, text) to authenticated;
 grant execute on function public.superadmin_log_notification(uuid, text, text) to authenticated;
 grant execute on function public.superadmin_impersonate_manager(uuid) to authenticated;
 grant execute on function public.superadmin_reset_manager_password(uuid, text) to authenticated;
+grant execute on function public.superadmin_create_invite_code(text, text, integer, integer, text) to authenticated;
+grant execute on function public.superadmin_toggle_invite_code(text, boolean) to authenticated;
+grant execute on function public.redeem_invite_code_for_syndic(text) to authenticated;
 grant execute on function public.webhook_confirm_payment(text, text, integer) to anon, authenticated;
 
 notify pgrst, 'reload schema';

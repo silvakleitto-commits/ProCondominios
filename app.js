@@ -161,6 +161,8 @@ async function handleSyndicSignupSubmit(e) {
   const email = document.getElementById('signupEmailInput')?.value.trim().toLowerCase() || '';
   const phone = document.getElementById('signupPhoneInput')?.value.trim() || '';
   const password = document.getElementById('signupPassInput')?.value || '';
+  const planId = document.getElementById('signupPlanInput')?.value || 'essencial';
+  const inviteCode = document.getElementById('signupInviteCodeInput')?.value.trim() || '';
 
   if (!fullName || !cpf || !email || password.length < 6) {
     showToast('Preencha nome, CPF, e-mail e senha (mín. 6 caracteres).');
@@ -171,7 +173,7 @@ async function handleSyndicSignupSubmit(e) {
     AppState.authLoading = true;
     renderAll();
 
-    const res = await window.CondoCloud.signupSyndicCloud({ fullName, cpf, email, phone, password });
+    const res = await window.CondoCloud.signupSyndicCloud({ fullName, cpf, email, phone, password, planId, inviteCode });
     AppState.authLoading = false;
 
     if (!res.ok) {
@@ -183,10 +185,21 @@ async function handleSyndicSignupSubmit(e) {
     if (res.needsEmailConfirm) {
       AppState.db.session.authMode = 'login';
       window.CondoData.saveDB(AppState.db);
-      showToast('Conta criada! Confirme seu e-mail e faça login.');
+      showToast('Conta criada! Confirme seu e-mail. Após confirmar, a liberação ocorre via pagamento ou código.');
       renderAll();
       return;
     }
+
+    if (res.pendingPayment) {
+      AppState.db.session.authMode = 'login';
+      window.CondoData.saveDB(AppState.db);
+      openPendingPaymentModal({ fullName, email, planId: res.planId || planId, invalidCodeWarning: res.invalidCodeWarning });
+      return;
+    }
+
+    const activePlan = res.planId || planId;
+    const feeMap = { essencial: 97, profissional: 197, administradora: 347 };
+    const dueIso = new Date(Date.now() + (res.trialDays || 14) * 86400000).toISOString().slice(0, 10);
 
     AppState.db.currentUser.admin = {
       id: res.userId,
@@ -196,6 +209,10 @@ async function handleSyndicSignupSubmit(e) {
       role: 'Síndico / Gestor',
       email,
       phone,
+      planId: activePlan,
+      monthlyFee: feeMap[activePlan] || 97,
+      dueDate: dueIso,
+      billingStatus: 'Trial',
       dateLabel: getTodayLabel()
     };
     AppState.db.session.isLoggedIn = true;
@@ -205,7 +222,7 @@ async function handleSyndicSignupSubmit(e) {
     AppState.adminScreen = 'adm-dashboard';
     window.CondoData.saveDB(AppState.db);
 
-    showToast('Conta de Síndico criada com sucesso!');
+    showToast(`Código validado! Período de teste de ${res.trialDays || 14} dias liberado.`);
     renderAll();
     return;
   }
@@ -1157,6 +1174,20 @@ function renderWebLoginPage() {
               <div class="input-with-icon">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 <input type="password" id="signupPassInput" placeholder="Crie uma senha (mín. 6 caracteres)" minlength="6" required />
+              </div>
+
+              <div class="input-with-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                <select id="signupPlanInput" style="border:none;background:transparent;width:100%;font-size:13.5px;color:#0f172a;outline:none;">
+                  <option value="essencial">Plano Essencial (até 2 cond. · R$ 97/mês)</option>
+                  <option value="profissional">Plano Profissional (até 8 cond. · R$ 197/mês)</option>
+                  <option value="administradora">Plano Administradora (Ilimitado · R$ 347/mês)</option>
+                </select>
+              </div>
+
+              <div class="input-with-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+                <input type="text" id="signupInviteCodeInput" placeholder="Código de liberação (opcional, para Trial)" style="text-transform:uppercase;" />
               </div>
 
               <button type="submit" class="btn-primary-blue" ${AppState.authLoading ? 'disabled' : ''} style="margin-top:6px;background:linear-gradient(180deg,#2563eb,#1d4ed8)">
@@ -2140,6 +2171,33 @@ function renderAdminBillingBanner() {
       </div>
     </div>
   `;
+}
+
+function openPendingPaymentModal({ fullName, email, planId, invalidCodeWarning }) {
+  const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
+  const plan = plans.find(p => p.id === planId) || { name: 'Essencial', monthlyPrice: 97 };
+  const waNum = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
+  const waMsg = `Olá! Acabei de me cadastrar no ProCondomínios e quero liberar meu acesso.\nNome: ${fullName}\nE-mail: ${email}\nPlano: ${plan.name} (R$ ${plan.monthlyPrice}/mês)`;
+  const waUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`;
+  AppState.activeModal = {
+    title: '⏳ Cadastro Recebido · Aguardando Liberação',
+    html: `
+      ${invalidCodeWarning ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:10px 12px;border-radius:8px;font-size:12.5px;margin-bottom:12px;">⚠️ ${escapeAttr(invalidCodeWarning)} Sua conta foi criada e aguarda liberação.</div>` : ''}
+      <p style="font-size:13.5px;color:#334155;line-height:1.55;margin-bottom:14px;">
+        Olá <strong>${escapeAttr(fullName)}</strong>! Sua conta para o e-mail <strong>${escapeAttr(email)}</strong> foi criada no plano <strong>${escapeAttr(plan.name)} (R$ ${plan.monthlyPrice}/mês)</strong>.
+      </p>
+      <p style="font-size:13px;color:#475569;line-height:1.55;margin-bottom:16px;">
+        Para evitar uso não autorizado, o painel é liberado imediatamente após a confirmação da assinatura (ou via código de liberação fornecido pelo nosso atendimento).
+      </p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <a href="${escapeAttr(waUrl)}" target="_blank" rel="noopener" class="btn-primary-blue" style="text-align:center;text-decoration:none;background:#16a34a;">
+          📲 Finalizar Assinatura / Solicitar Liberação no WhatsApp
+        </a>
+        <button class="btn-outline-sm" onclick="closeModal()">Já paguei · Voltar para Login</button>
+      </div>
+    `
+  };
+  renderAll();
 }
 
 function openForcePasswordChangeModal() {
