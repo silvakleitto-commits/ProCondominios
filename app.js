@@ -1654,6 +1654,39 @@ function changeReservationMonth(delta) {
   renderAll();
 }
 
+const SPACE_SHIFTS = [
+  { id: 'Manhã', label: '🌅 Manhã (08h às 12h)', short: '🌅 Manhã' },
+  { id: 'Tarde', label: '☀️ Tarde (13h às 18h)', short: '☀️ Tarde' },
+  { id: 'Noite', label: '🌙 Noite (19h às 23h)', short: '🌙 Noite' },
+  { id: 'Dia inteiro', label: '📅 Dia inteiro', short: '📅 Dia inteiro' }
+];
+
+function getShiftLabel(shiftId, short = false) {
+  const found = SPACE_SHIFTS.find(s => s.id === shiftId);
+  if (!found) return shiftId || '📅 Dia inteiro';
+  return short ? found.short : found.label;
+}
+
+function hasShiftConflict(reservations, brDate, shiftId) {
+  const dayRes = (reservations || []).filter(r => r.date === brDate);
+  if (dayRes.length === 0) return false;
+  if (dayRes.some(r => r.blocked)) return true;
+  if (shiftId === 'Dia inteiro') return true;
+  if (dayRes.some(r => !r.shift || r.shift === 'Dia inteiro')) return true;
+  return dayRes.some(r => r.shift === shiftId);
+}
+
+function getSpaceDayStatus(space, brDate) {
+  const dayRes = (space?.reservations || []).filter(r => r.date === brDate);
+  if (dayRes.length === 0) return { state: 'free', dayRes, freeShifts: ['Manhã', 'Tarde', 'Noite', 'Dia inteiro'] };
+  if (dayRes.some(r => r.blocked)) return { state: 'maintenance', dayRes, freeShifts: [] };
+  if (dayRes.some(r => !r.shift || r.shift === 'Dia inteiro')) return { state: 'full', dayRes, freeShifts: [] };
+  const bookedSet = new Set(dayRes.map(r => r.shift));
+  const freePeriodShifts = ['Manhã', 'Tarde', 'Noite'].filter(s => !bookedSet.has(s));
+  if (freePeriodShifts.length === 0) return { state: 'full', dayRes, freeShifts: [] };
+  return { state: 'partial', dayRes, freeShifts: freePeriodShifts };
+}
+
 function handleCalendarDayClick(isoDate) {
   const spaces = getResidentAvailableSpaces();
   if (spaces.length === 0) return;
@@ -1678,16 +1711,25 @@ function handleCalendarDayClick(isoDate) {
       <p style="font-size:13px;color:#475569;margin-bottom:12px;">Escolha qual área comum deseja reservar para o dia <strong>${brDate}</strong>:</p>
       <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
         ${spaces.map(sp => {
-          const booked = (sp.reservations || []).find(r => r.date === brDate);
-          const isBlocked = booked && booked.blocked;
+          const st = getSpaceDayStatus(sp, brDate);
+          const isBlocked = st.state === 'maintenance';
+          const isFull = st.state === 'full';
+          const isPartial = st.state === 'partial';
+          const statusText = isBlocked
+            ? `🔒 Manutenção (${st.dayRes[0]?.resident || 'Bloqueado'})`
+            : isFull
+              ? `Todos os turnos ocupados`
+              : isPartial
+                ? `${st.freeShifts.length} turno(s) livre(s): ${st.freeShifts.join(', ')}`
+                : 'Todos os turnos disponíveis';
           return `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:${isBlocked ? '#f1f5f9' : booked ? '#fef2f2' : '#f8fafc'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:${isBlocked ? '#f1f5f9' : isFull ? '#fef2f2' : isPartial ? '#fffbeb' : '#f8fafc'};">
               <div>
                 <div style="font-size:14px;font-weight:700;color:#0f172a;">${sp.name}</div>
-                <div style="font-size:12px;color:#64748b;">${sp.fee}${isBlocked ? ` · 🔒 Manutenção (${booked.resident || 'Bloqueado'})` : booked ? ` · Reservado (${booked.unit})` : ' · Disponível'}</div>
+                <div style="font-size:12px;color:#64748b;">${sp.fee} · ${statusText}</div>
               </div>
-              ${booked
-                ? `<span class="status-badge ${isBlocked ? 'info' : 'danger'}">${isBlocked ? '🔒 Manutenção' : 'Ocupado'}</span>`
+              ${(isBlocked || isFull)
+                ? `<span class="status-badge ${isBlocked ? 'info' : 'danger'}">${isBlocked ? '🔒 Manutenção' : 'Lotado'}</span>`
                 : `<button class="btn-solid-sm" onclick="openSpaceReserveModal('${sp.id}', '${isoDate}')">Reservar</button>`
               }
             </div>
@@ -1737,13 +1779,10 @@ function renderResReservas() {
     const br = `${dd}/${mm}/${year}`;
     const isToday = iso === todayBrIso;
 
-    const bookedSpaces = filteredSpaces.filter(sp => (sp.reservations || []).some(r => r.date === br));
-    const allBooked = bookedSpaces.length === filteredSpaces.length;
-    const allMaintenance = allBooked && filteredSpaces.every(sp => {
-      const r = (sp.reservations || []).find(x => x.date === br);
-      return r && r.blocked;
-    });
-    const someBooked = bookedSpaces.length > 0 && !allBooked;
+    const statuses = filteredSpaces.map(sp => getSpaceDayStatus(sp, br));
+    const allMaintenance = statuses.length > 0 && statuses.every(st => st.state === 'maintenance');
+    const allFull = statuses.length > 0 && statuses.every(st => st.state === 'full' || st.state === 'maintenance');
+    const anyPartialOrBooked = statuses.some(st => st.state === 'partial' || st.state === 'full' || st.state === 'maintenance');
 
     let bg = '#ffffff';
     let border = isToday ? '#2563eb' : '#e2e8f0';
@@ -1752,14 +1791,15 @@ function renderResReservas() {
       bg = '#f1f5f9';
       border = isToday ? '#2563eb' : '#cbd5e1';
       badge = `<span style="font-size:10px;color:#475569;font-weight:700;">🔒 Manutenção</span>`;
-    } else if (allBooked) {
+    } else if (allFull) {
       bg = '#fef2f2';
       border = isToday ? '#2563eb' : '#fecaca';
       badge = `<span style="font-size:10px;color:#dc2626;font-weight:700;">Ocupado</span>`;
-    } else if (someBooked) {
+    } else if (anyPartialOrBooked) {
+      const freeCount = statuses.filter(st => st.state === 'free' || st.state === 'partial').length;
       bg = '#fffbeb';
       border = isToday ? '#2563eb' : '#fde68a';
-      badge = `<span style="font-size:10px;color:#d97706;font-weight:700;">${filteredSpaces.length - bookedSpaces.length} livre(s)</span>`;
+      badge = `<span style="font-size:10px;color:#d97706;font-weight:700;">${filteredSpaces.length === 1 ? `${statuses[0].freeShifts.length} turno(s)` : `${freeCount} livre(s)`}</span>`;
     }
 
     cells.push(`
@@ -2643,16 +2683,19 @@ function renderAdmAreasComuns() {
       const iso = `${year}-${mm}-${dd}`;
       const br = `${dd}/${mm}/${year}`;
       const isToday = iso === todayBrIso;
-      const res = (selectedSpace.reservations || []).find(r => r.date === br);
-
-      const isBlocked = res && res.blocked;
-      const bg = isBlocked ? '#f1f5f9' : (res ? '#fef2f2' : '#ffffff');
-      const border = isToday ? '#2563eb' : (isBlocked ? '#cbd5e1' : (res ? '#fecaca' : '#e2e8f0'));
+      const st = getSpaceDayStatus(selectedSpace, br);
+      const isBlocked = st.state === 'maintenance';
+      const isFull = st.state === 'full';
+      const isPartial = st.state === 'partial';
+      const bg = isBlocked ? '#f1f5f9' : isFull ? '#fef2f2' : isPartial ? '#fffbeb' : '#ffffff';
+      const border = isToday ? '#2563eb' : (isBlocked ? '#cbd5e1' : isFull ? '#fecaca' : isPartial ? '#fde68a' : '#e2e8f0');
       const badge = isBlocked
         ? `<span style="font-size:10px;color:#475569;font-weight:700;">🔒 Manutenção</span>`
-        : res
-          ? `<span style="font-size:10px;color:#dc2626;font-weight:700;">Ocupado${res.unit ? ` · ${res.unit}` : ''}</span>`
-          : `<span style="font-size:10px;color:#059669;font-weight:600;">Livre</span>`;
+        : isFull
+          ? `<span style="font-size:10px;color:#dc2626;font-weight:700;">Ocupado</span>`
+          : isPartial
+            ? `<span style="font-size:10px;color:#d97706;font-weight:700;">${st.dayRes.length}/3 turnos</span>`
+            : `<span style="font-size:10px;color:#059669;font-weight:600;">Livre</span>`;
 
       cells.push(`
         <button type="button" onclick="handleAdminSpaceDayClick('${selectedSpace.id}', '${iso}')" style="background:${bg};border:${isToday ? '2px' : '1px'} solid ${border};border-radius:10px;padding:8px 4px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;">
@@ -2678,7 +2721,7 @@ function renderAdmAreasComuns() {
             <button class="btn-outline-sm" onclick="changeAdmSpaceMonth(-1)">‹ Anterior</button>
             <div style="text-align:center;">
               <h4 style="font-size:16px;font-weight:800;color:#0f172a;margin:0;">${monthNames[month]} ${year}</h4>
-              <span style="font-size:11.5px;color:#64748b;">Mesmo calendário disponibilizado para o morador · Clique em um dia para reservar ou bloquear</span>
+              <span style="font-size:11.5px;color:#64748b;">Mesmo calendário disponibilizado para o morador · Clique em um dia para reservar ou bloquear turnos</span>
             </div>
             <button class="btn-outline-sm" onclick="changeAdmSpaceMonth(1)">Próximo ›</button>
           </div>
@@ -2692,8 +2735,9 @@ function renderAdmAreasComuns() {
           </div>
 
           <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #f1f5f9;font-size:12px;color:#475569;">
-            <span>🟢 <strong>Livre:</strong> disponível para o morador</span>
-            <span>🔴 <strong>Ocupado:</strong> data reservada</span>
+            <span>🟢 <strong>Livre:</strong> todos os turnos livres</span>
+            <span>🟡 <strong>Parcial:</strong> turnos ainda disponíveis</span>
+            <span>🔴 <strong>Ocupado:</strong> todos os turnos ocupados</span>
             <span>🔒 <strong>Manutenção:</strong> bloqueado pela gestão</span>
           </div>
         </div>
@@ -2703,10 +2747,10 @@ function renderAdmAreasComuns() {
           ${reservations.length === 0 ? `<p style="font-size:13px;color:#64748b;">Nenhuma reserva ou bloqueio registrado nesta área comum.</p>` : reservations.map(r => `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;background:${r.blocked ? '#f1f5f9' : '#f8fafc'};">
               <div>
-                <strong style="font-size:13.5px;color:#0f172a;">${r.blocked ? '🔒' : '📅'} ${r.date}</strong>
+                <strong style="font-size:13.5px;color:#0f172a;">${r.blocked ? '🔒' : '📅'} ${r.date} · ${getShiftLabel(r.shift || 'Dia inteiro', true)}</strong>
                 <div style="font-size:12px;color:#64748b;">${r.blocked ? `Manutenção: ${r.resident || 'Bloqueado'}` : `Unidade ${r.unit || '-'} · ${r.resident || 'Morador'}`}</div>
               </div>
-              <button class="btn-outline-sm" style="color:#dc2626;border-color:#fecaca;" onclick="cancelAdminSpaceReservation('${selectedSpace.id}', '${escapeAttr(r.date)}')">${r.blocked ? 'Desbloquear' : 'Cancelar Reserva'}</button>
+              <button class="btn-outline-sm" style="color:#dc2626;border-color:#fecaca;" onclick="cancelAdminSpaceReservation('${selectedSpace.id}', '${escapeAttr(r.date)}', '${escapeAttr(r.shift || '')}')">${r.blocked ? 'Desbloquear' : 'Cancelar Reserva'}</button>
             </div>
           `).join('')}
         </div>
@@ -2855,40 +2899,61 @@ function handleAdminSpaceDayClick(spaceId, isoDate) {
   if (!sp) return;
   const [y, m, d] = isoDate.split('-');
   const brDate = `${d}/${m}/${y}`;
-  const existing = (sp.reservations || []).find(r => r.date === brDate);
-  if (existing) {
-    const isBlocked = Boolean(existing.blocked);
-    AppState.activeModal = {
-      title: `${isBlocked ? 'Bloqueio de Manutenção' : 'Reserva'} — ${sp.name}`,
-      html: `
-        <p style="font-size:14px;color:#0f172a;margin-bottom:8px;">${isBlocked ? '🔒' : '📅'} Data: <strong>${brDate}</strong></p>
-        <p style="font-size:13px;color:#475569;margin-bottom:16px;">${isBlocked ? `Motivo: <strong>${existing.resident || 'Manutenção programada'}</strong>` : `Reservado por: <strong>${existing.resident || 'Morador'}</strong> (Unidade ${existing.unit || '-'})`}</p>
-        <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button class="btn-outline-sm" onclick="closeModal()">Fechar</button>
-          <button class="btn-solid-sm" style="background:#dc2626;" onclick="cancelAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}'); closeModal();">${isBlocked ? 'Desbloquear Data' : 'Cancelar Reserva'}</button>
-        </div>
-      `
-    };
-    renderAll();
-    return;
-  }
+  const st = getSpaceDayStatus(sp, brDate);
+  const existingList = st.dayRes || [];
+  const availableShifts = SPACE_SHIFTS.filter(sh => !hasShiftConflict(sp.reservations, brDate, sh.id));
 
   AppState.activeModal = {
     title: `${sp.name} (${brDate})`,
     html: `
-      <div class="form-group">
-        <label class="form-label">Morador / Responsável (ou Motivo da Manutenção)</label>
-        <input type="text" id="admResName" class="form-control" placeholder="Ex: João Silva ou Manutenção elétrica" value="Administração" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">Unidade (para reserva)</label>
-        <input type="text" id="admResUnit" class="form-control" placeholder="Ex: 101" value="Gestão" />
-      </div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-        <button class="btn-outline-sm" onclick="closeModal()">Cancelar</button>
-        <button class="btn-outline-sm" style="border-color:#475569;color:#334155;" onclick="confirmAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}', true)">🔒 Bloquear p/ Manutenção</button>
-        <button class="btn-solid-sm" onclick="confirmAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}', false)">Confirmar Reserva</button>
-      </div>
+      ${existingList.length > 0 ? `
+        <div style="margin-bottom:14px;">
+          <label class="form-label">Agendamentos / Bloqueios neste dia (${existingList.length})</label>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${existingList.map(r => {
+              const isBlocked = Boolean(r.blocked);
+              const rShift = r.shift || 'Dia inteiro';
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:${isBlocked ? '#f1f5f9' : '#fef2f2'};">
+                  <div>
+                    <div style="font-size:13px;font-weight:700;color:#0f172a;">${isBlocked ? '🔒' : '📅'} ${getShiftLabel(rShift, true)}</div>
+                    <div style="font-size:12px;color:#475569;">${isBlocked ? `Manutenção: ${r.resident || 'Bloqueado'}` : `${r.resident || 'Morador'} (Unid. ${r.unit || '-'})`}</div>
+                  </div>
+                  <button class="btn-outline-sm" style="color:#dc2626;border-color:#fecaca;" onclick="cancelAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}', '${escapeAttr(r.shift || '')}'); handleAdminSpaceDayClick('${sp.id}', '${isoDate}');">${isBlocked ? 'Desbloquear' : 'Cancelar'}</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${availableShifts.length > 0 ? `
+        <div style="border-top:${existingList.length > 0 ? '1px solid #e2e8f0;padding-top:12px;' : ''}">
+          <div class="form-group">
+            <label class="form-label">Turno</label>
+            <select id="admResShift" class="form-control">
+              ${availableShifts.map(sh => `<option value="${escapeAttr(sh.id)}">${sh.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Morador / Responsável (ou Motivo da Manutenção)</label>
+            <input type="text" id="admResName" class="form-control" placeholder="Ex: João Silva ou Manutenção elétrica" value="Administração" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Unidade (para reserva)</label>
+            <input type="text" id="admResUnit" class="form-control" placeholder="Ex: 101" value="Gestão" />
+          </div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+            <button class="btn-outline-sm" onclick="closeModal()">Fechar</button>
+            <button class="btn-outline-sm" style="border-color:#475569;color:#334155;" onclick="confirmAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}', true)">🔒 Bloquear p/ Manutenção</button>
+            <button class="btn-solid-sm" onclick="confirmAdminSpaceReservation('${sp.id}', '${escapeAttr(brDate)}', false)">Confirmar Reserva</button>
+          </div>
+        </div>
+      ` : `
+        <div style="display:flex;justify-content:flex-end;">
+          <button class="btn-outline-sm" onclick="closeModal()">Fechar</button>
+        </div>
+      `}
     `
   };
   renderAll();
@@ -2897,15 +2962,16 @@ function handleAdminSpaceDayClick(spaceId, isoDate) {
 function confirmAdminSpaceReservation(spaceId, brDate, isBlocked = false) {
   const sp = (AppState.db.spaces || []).find(x => x.id === spaceId);
   if (!sp) return;
+  const shift = isBlocked ? 'Dia inteiro' : (document.getElementById('admResShift')?.value || 'Dia inteiro');
   const rawName = document.getElementById('admResName')?.value.trim() || '';
   const resident = isBlocked ? (rawName && rawName !== 'Administração' ? rawName : 'Manutenção programada') : (rawName || 'Administração');
   const unit = isBlocked ? 'MANUTENÇÃO' : (document.getElementById('admResUnit')?.value.trim() || 'Gestão');
   if (!Array.isArray(sp.reservations)) sp.reservations = [];
-  if (sp.reservations.some(r => r.date === brDate)) {
-    showToast('Esta data já está ocupada.');
+  if (hasShiftConflict(sp.reservations, brDate, shift)) {
+    showToast('Este turno/data já está ocupado.');
     return;
   }
-  sp.reservations.push({ date: brDate, unit, resident, blocked: Boolean(isBlocked) });
+  sp.reservations.push({ date: brDate, shift, unit, resident, blocked: Boolean(isBlocked) });
   window.CondoData.saveDB(AppState.db);
   syncAdminRow('spaces', {
     id: sp.id,
@@ -2917,13 +2983,17 @@ function confirmAdminSpaceReservation(spaceId, brDate, isBlocked = false) {
     reservations: sp.reservations
   });
   closeModal();
-  showToast(isBlocked ? `Data ${brDate} bloqueada para manutenção!` : `Reserva confirmada para ${brDate}!`);
+  showToast(isBlocked ? `Data ${brDate} bloqueada para manutenção!` : `Reserva (${shift}) confirmada para ${brDate}!`);
 }
 
-function cancelAdminSpaceReservation(spaceId, brDate) {
+function cancelAdminSpaceReservation(spaceId, brDate, shift = '') {
   const sp = (AppState.db.spaces || []).find(x => x.id === spaceId);
   if (!sp) return;
-  sp.reservations = (sp.reservations || []).filter(r => r.date !== brDate);
+  sp.reservations = (sp.reservations || []).filter(r => {
+    if (r.date !== brDate) return true;
+    if (!shift) return false;
+    return (r.shift || '') !== shift;
+  });
   window.CondoData.saveDB(AppState.db);
   syncAdminRow('spaces', {
     id: sp.id,
@@ -2934,7 +3004,7 @@ function cancelAdminSpaceReservation(spaceId, brDate) {
     rules: sp.rules,
     reservations: sp.reservations
   });
-  showToast(`Reserva de ${brDate} cancelada.`);
+  showToast(`Reserva de ${brDate}${shift ? ` (${shift})` : ''} cancelada.`);
   renderAll();
 }
 
@@ -6628,17 +6698,29 @@ function openNoticeModal(noticeId) {
   renderAll();
 }
 
-function openSpaceReserveModal(spaceId, preselectedDate = '') {
+function openSpaceReserveModal(spaceId, preselectedDate = '', preselectedShift = '') {
   const sp = AppState.db.spaces.find(x => x.id === spaceId);
   if (!sp) return;
   const user = AppState.db.currentUser.resident || {};
+  const brDate = preselectedDate && preselectedDate.includes('-') ? preselectedDate.split('-').reverse().join('/') : preselectedDate;
+  const shiftOptionsHtml = SPACE_SHIFTS.map(s => {
+    const occupied = brDate ? hasShiftConflict(sp.reservations, brDate, s.id) : false;
+    const selected = preselectedShift === s.id ? 'selected' : '';
+    return `<option value="${s.id}" ${occupied ? 'disabled' : ''} ${selected}>${s.label}${occupied ? ' (Indisponível)' : ''}</option>`;
+  }).join('');
   AppState.activeModal = {
     title: `Reservar ${sp.name}`,
     html: `
       <p style="font-size:13px;color:#475569;margin-bottom:10px;">${sp.subtitle} — Taxa: <strong>${sp.fee}</strong></p>
       <div class="form-group">
         <label class="form-label">Escolha a Data da Reserva</label>
-        <input type="date" id="reserveDateInput" class="form-control" value="${escapeAttr(preselectedDate)}" required />
+        <input type="date" id="reserveDateInput" class="form-control" value="${escapeAttr(preselectedDate)}" onchange="openSpaceReserveModal('${sp.id}', this.value)" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Turno</label>
+        <select id="reserveShiftSelect" class="form-control" required>
+          ${shiftOptionsHtml}
+        </select>
       </div>
       <div class="form-group">
         <label class="form-label">Unidade</label>
@@ -6646,7 +6728,7 @@ function openSpaceReserveModal(spaceId, preselectedDate = '') {
       </div>
       <div style="margin-bottom:14px;font-size:12px;color:#64748b;">
         <strong>Reservas agendadas (${(sp.reservations || []).length}):</strong>
-        ${(sp.reservations || []).map(r => `<div>• ${r.date} — ${r.unit} (${r.resident})</div>`).join('') || '<div>Nenhuma data reservada ainda.</div>'}
+        ${(sp.reservations || []).map(r => `<div>• ${r.date} · ${getShiftLabel(r.shift || 'Dia inteiro', true)} — ${r.unit} (${r.resident})</div>`).join('') || '<div>Nenhuma data reservada ainda.</div>'}
       </div>
       <button class="btn-primary-blue" onclick="confirmSpaceReservation('${sp.id}')">
         Confirmar Reserva
@@ -6659,7 +6741,9 @@ function openSpaceReserveModal(spaceId, preselectedDate = '') {
 async function confirmSpaceReservation(spaceId) {
   const sp = AppState.db.spaces.find(x => x.id === spaceId);
   const dateInput = document.getElementById('reserveDateInput');
+  const shiftSelect = document.getElementById('reserveShiftSelect');
   const rawDate = dateInput && dateInput.value ? dateInput.value : '';
+  const shift = shiftSelect && shiftSelect.value ? shiftSelect.value : 'Dia inteiro';
   if (!rawDate) {
     showToast('Selecione uma data para a reserva.');
     return;
@@ -6669,12 +6753,13 @@ async function confirmSpaceReservation(spaceId) {
   const unitVal = user.unit || 'Unidade não informada';
 
   if (sp) {
-    if ((sp.reservations || []).some(r => r.date === formatted)) {
-      showToast('Esta data já está reservada para esta área comum.');
+    if (hasShiftConflict(sp.reservations, formatted, shift)) {
+      showToast('Este turno/data já está reservado para esta área comum.');
       return;
     }
     const newReservation = {
       date: formatted,
+      shift,
       unit: unitVal,
       resident: user.fullName || 'Condômino'
     };
