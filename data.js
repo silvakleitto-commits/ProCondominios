@@ -308,6 +308,29 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     sb.from('notices').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false })
   ]);
 
+  return mapSyndicWorkspaceRows({
+    condos: condosRes.data || [],
+    residents: residentsRes.data || [],
+    boletos: boletosRes.data || [],
+    tickets: ticketsRes.data || [],
+    inspections: inspectionsRes.data || [],
+    pendings: pendingsRes.data || [],
+    documents: documentsRes.data || [],
+    spaces: spacesRes.data || [],
+    notices: noticesRes.data || []
+  });
+}
+
+function mapSyndicWorkspaceRows({ condos, residents, boletos, tickets, inspections, pendings, documents, spaces, notices }) {
+  const condosRes = { data: condos };
+  const residentsRes = { data: residents };
+  const boletosRes = { data: boletos };
+  const ticketsRes = { data: tickets };
+  const inspectionsRes = { data: inspections };
+  const pendingsRes = { data: pendings };
+  const documentsRes = { data: documents };
+  const spacesRes = { data: spaces };
+  const noticesRes = { data: notices };
   return {
     condos: (condosRes.data || []).map(c => ({
       id: c.id,
@@ -523,6 +546,19 @@ async function uploadPhotoCloud(dataUrl, folder = 'pendencias') {
   }
 }
 
+async function impersonateManagerCloud(managerId) {
+  const sb = getSupabaseClient();
+  if (!sb || !managerId) return { ok: false, error: 'Supabase não configurado.' };
+  const { data, error } = await sb.rpc('superadmin_impersonate_manager', { p_manager_id: managerId });
+  if (error) return { ok: false, error: error.message };
+  if (!data || !data.ok) return { ok: false, error: data?.error || 'Falha ao carregar visão do gestor.' };
+  return {
+    ok: true,
+    manager: data.manager,
+    workspace: mapSyndicWorkspaceRows(data)
+  };
+}
+
 async function logoutCloud() {
   const sb = getSupabaseClient();
   if (!sb) return;
@@ -543,6 +579,7 @@ window.CondoCloud = {
   signupSyndicCloud,
   loginSyndicCloud,
   fetchSyndicWorkspaceCloud,
+  impersonateManagerCloud,
   loginResidentCloud,
   createResidentCloud,
   deleteResidentCloud,

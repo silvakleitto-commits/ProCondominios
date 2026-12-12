@@ -901,7 +901,7 @@ begin
 end;
 $$;
 
--- Impersonate / Suporte em modo leitura (Super Admin inspeciona carteira do Gestor sem pedir senha)
+-- Impersonate / Modo Espião (Super Admin visualiza toda a plataforma com a mesma visão do Gestor)
 create or replace function public.superadmin_impersonate_manager(p_manager_id uuid)
 returns jsonb
 language plpgsql
@@ -927,13 +927,26 @@ begin
   return jsonb_build_object(
     'ok', true,
     'manager', jsonb_build_object(
-      'id', v_mgr.id, 'fullName', v_mgr.full_name, 'email', v_mgr.email,
-      'planId', v_mgr.plan_id, 'dueDate', v_mgr.due_date, 'billingStatus', v_mgr.billing_status
+      'id', v_mgr.id, 'full_name', v_mgr.full_name, 'cpf', v_mgr.cpf,
+      'email', v_mgr.email, 'phone', v_mgr.phone,
+      'plan_id', coalesce(v_mgr.plan_id, 'essencial'),
+      'monthly_fee', coalesce(v_mgr.monthly_fee, 97),
+      'due_date', v_mgr.due_date,
+      'billing_status', coalesce(v_mgr.billing_status, 'Em dia'),
+      'payment_link', coalesce(v_mgr.payment_link, '')
     ),
-    'condos', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'units', c.units, 'city', c.city, 'conformity', c.conformity)) from public.condos c where c.syndic_id = p_manager_id), '[]'::jsonb),
-    'tickets', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'status', t.status, 'priority', t.priority, 'condoName', t.condo_name, 'date', t.short_date) order by t.created_at desc) from (select * from public.tickets where syndic_id = p_manager_id order by created_at desc limit 20) t), '[]'::jsonb),
-    'pendings', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'status', p.status, 'priority', p.priority, 'condoName', p.condo_name, 'date', p.date) order by p.created_at desc) from (select * from public.pendings where syndic_id = p_manager_id order by created_at desc limit 20) p), '[]'::jsonb),
-    'inspections', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'condoName', i.condo_name, 'type', i.type, 'date', i.date, 'status', i.status) order by i.created_at desc) from (select * from public.inspections where syndic_id = p_manager_id order by created_at desc limit 15) i), '[]'::jsonb)
+    'condos', coalesce((select jsonb_agg(to_jsonb(c) order by c.created_at desc) from public.condos c where c.syndic_id = p_manager_id), '[]'::jsonb),
+    'residents', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', r.id, 'syndic_id', r.syndic_id, 'condo_id', r.condo_id, 'condo_name', r.condo_name,
+      'full_name', r.full_name, 'cpf', r.cpf, 'email', r.email, 'unit', r.unit, 'status', r.status, 'created_at', r.created_at
+    ) order by r.created_at desc) from public.residents r where r.syndic_id = p_manager_id), '[]'::jsonb),
+    'boletos', coalesce((select jsonb_agg(to_jsonb(b) order by b.created_at desc) from public.boletos b where b.syndic_id = p_manager_id), '[]'::jsonb),
+    'tickets', coalesce((select jsonb_agg(to_jsonb(t) order by t.created_at desc) from public.tickets t where t.syndic_id = p_manager_id), '[]'::jsonb),
+    'inspections', coalesce((select jsonb_agg(to_jsonb(i) order by i.created_at desc) from public.inspections i where i.syndic_id = p_manager_id), '[]'::jsonb),
+    'pendings', coalesce((select jsonb_agg(to_jsonb(p) order by p.created_at desc) from public.pendings p where p.syndic_id = p_manager_id), '[]'::jsonb),
+    'documents', coalesce((select jsonb_agg(to_jsonb(d) order by d.created_at desc) from public.documents d where d.syndic_id = p_manager_id), '[]'::jsonb),
+    'spaces', coalesce((select jsonb_agg(to_jsonb(s) order by s.created_at asc) from public.spaces s where s.syndic_id = p_manager_id), '[]'::jsonb),
+    'notices', coalesce((select jsonb_agg(to_jsonb(n) order by n.created_at desc) from public.notices n where n.syndic_id = p_manager_id), '[]'::jsonb)
   );
 end;
 $$;

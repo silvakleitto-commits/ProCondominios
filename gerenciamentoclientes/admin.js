@@ -285,17 +285,12 @@ async function saveEditModal(e) {
   await loadDashboard();
 }
 
-async function openSupportImpersonate(managerId) {
-  State.loading = true;
-  render();
-  const { data, error } = await getSb().rpc('superadmin_impersonate_manager', { p_manager_id: managerId });
-  State.loading = false;
-  if (error || !data?.ok) {
-    showToast('Erro ao abrir modo suporte: ' + (error?.message || data?.error || 'Falha'));
-    return;
+function openSupportImpersonate(managerId) {
+  const targetUrl = `../index.html?impersonate=${encodeURIComponent(managerId)}`;
+  const win = window.open(targetUrl, '_blank');
+  if (!win) {
+    window.location.href = targetUrl;
   }
-  State.supportModal = data;
-  render();
 }
 
 async function sendWhatsAppBilling(managerId, silent = false, forceType = 'auto') {

@@ -2088,17 +2088,30 @@ function getAdminPlanLimits() {
 }
 
 function renderAdminBillingBanner() {
+  let spyBanner = '';
+  if (AppState.impersonatingManagerId && AppState.impersonatingManager) {
+    const m = AppState.impersonatingManager;
+    spyBanner = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-radius:10px;background:#312e81;color:#fff;font-size:13px;box-shadow:0 4px 12px rgba(49,46,129,.25);">
+        <div>
+          <strong>👁️ MODO ESPIÃO / SUPORTE (Somente Leitura)</strong> — Visualizando toda a plataforma como <strong>${escapeAttr(m.full_name || m.email)}</strong> (${escapeAttr(m.email || '')})
+        </div>
+        <button class="btn-outline-sm" style="background:#fff;color:#312e81;border:none;font-weight:700;" onclick="exitSpyMode()">← Voltar ao Gerenciamento de Clientes</button>
+      </div>
+    `;
+  }
+
   const admin = AppState.db.currentUser?.admin;
-  if (!admin || admin.isInspector || !admin.dueDate || AppState.billingBannerDismissed) return '';
+  if (!admin || admin.isInspector || !admin.dueDate || AppState.billingBannerDismissed) return spyBanner;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const due = new Date(String(admin.dueDate).slice(0, 10) + 'T00:00:00');
-  if (Number.isNaN(due.getTime())) return '';
+  if (Number.isNaN(due.getTime())) return spyBanner;
   const days = Math.round((due - today) / (1000 * 60 * 60 * 24));
   const isTrial = admin.billingStatus === 'Trial';
 
-  if (!isTrial && days > 3 && admin.billingStatus !== 'Em débito') return '';
+  if (!isTrial && days > 3 && admin.billingStatus !== 'Em débito') return spyBanner;
 
   const dueBr = String(admin.dueDate).slice(0, 10).split('-').reverse().join('/');
   const waNum = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
@@ -2114,7 +2127,7 @@ function renderAdminBillingBanner() {
       ? `🧪 Período de Teste (${getAdminPlanLimits().name}): restam ${days} dia(s) (até ${dueBr}).`
       : `⏳ Aviso de vencimento: seu plano ${getAdminPlanLimits().name} vence em ${days} dia(s) (${dueBr}).`;
 
-  return `
+  return spyBanner + `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border-radius:10px;background:${bg};border:1px solid ${border};color:${color};font-size:13px;">
       <div style="font-weight:600;">${msg}</div>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -7089,12 +7102,20 @@ function deleteResident(resId) {
 }
 
 function syncAdminRow(table, row) {
+  if (AppState.impersonatingManagerId) {
+    showToast('Modo Espião (somente leitura): alterações não são gravadas na conta do gestor.');
+    return;
+  }
   const syndicId = AppState.db.currentUser.admin?.id;
   if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return;
   window.CondoCloud.upsertRowCloud(table, { ...row, syndic_id: syndicId });
 }
 
 function syncDeleteAdminRow(table, id) {
+  if (AppState.impersonatingManagerId) {
+    showToast('Modo Espião (somente leitura): exclusões não são gravadas na conta do gestor.');
+    return;
+  }
   const syndicId = AppState.db.currentUser.admin?.id;
   if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return;
   window.CondoCloud.deleteRowCloud(table, id);
@@ -7699,7 +7720,83 @@ function exportInspectionReportPDF() {
   }, 250);
 }
 
+async function startSpyMode(managerId) {
+  if (!managerId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return false;
+  const res = await window.CondoCloud.impersonateManagerCloud(managerId);
+  if (!res.ok) {
+    showToast('Modo Espião: ' + (res.error || 'Acesso não autorizado.'));
+    try { sessionStorage.removeItem('condogest_impersonate_id'); } catch (e) {}
+    return false;
+  }
+  const mgr = res.manager || {};
+  const ws = res.workspace || {};
+  AppState.impersonatingManagerId = managerId;
+  AppState.impersonatingManager = mgr;
+  try { sessionStorage.setItem('condogest_impersonate_id', managerId); } catch (e) {}
+
+  AppState.db.condos = ws.condos || [];
+  AppState.db.residents = ws.residents || [];
+  AppState.db.teamMembers = ws.teamMembers || [];
+  AppState.db.boletos = ws.boletos || [];
+  AppState.db.tickets = ws.tickets || [];
+  AppState.db.inspections = ws.inspections || [];
+  AppState.db.pendings = ws.pendings || [];
+  AppState.db.documents = ws.documents || [];
+  AppState.db.spaces = ws.spaces || [];
+  AppState.db.notices = ws.notices || [];
+
+  AppState.db.currentUser.admin = {
+    id: mgr.id,
+    name: (mgr.full_name || 'Gestor').split(' ')[0],
+    fullName: mgr.full_name || mgr.email || 'Gestor',
+    cpf: mgr.cpf || '',
+    role: 'Síndico / Gestor (Modo Espião)',
+    email: mgr.email || '',
+    phone: mgr.phone || '',
+    planId: mgr.plan_id || 'essencial',
+    monthlyFee: Number(mgr.monthly_fee || 97),
+    dueDate: mgr.due_date || '',
+    billingStatus: mgr.billing_status || 'Em dia',
+    paymentLink: mgr.payment_link || '',
+    dateLabel: getTodayLabel()
+  };
+  AppState.db.session.isLoggedIn = true;
+  AppState.db.session.activeRole = 'admin';
+  AppState.db.session.residentAuth = null;
+  AppState.viewMode = 'admin';
+  AppState.adminScreen = 'adm-dashboard';
+  renderAll();
+  return true;
+}
+
+function exitSpyMode() {
+  AppState.impersonatingManagerId = null;
+  AppState.impersonatingManager = null;
+  try { sessionStorage.removeItem('condogest_impersonate_id'); } catch (e) {}
+  AppState.db = window.CondoData.resetDB();
+  window.location.href = 'gerenciamentoclientes/index.html';
+}
+
 async function refreshAdminWorkspaceCloud(skipRenderIfModal = false) {
+  if (AppState.impersonatingManagerId && window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
+    const res = await window.CondoCloud.impersonateManagerCloud(AppState.impersonatingManagerId);
+    if (res.ok && res.workspace) {
+      const ws = res.workspace;
+      AppState.db.condos = ws.condos || [];
+      AppState.db.residents = ws.residents || [];
+      AppState.db.teamMembers = ws.teamMembers || [];
+      AppState.db.boletos = ws.boletos || [];
+      AppState.db.tickets = ws.tickets || [];
+      AppState.db.inspections = ws.inspections || [];
+      AppState.db.pendings = ws.pendings || [];
+      AppState.db.documents = ws.documents || [];
+      AppState.db.spaces = ws.spaces || [];
+      AppState.db.notices = ws.notices || [];
+      if (!(skipRenderIfModal && AppState.activeModal)) renderAll();
+    }
+    return;
+  }
+
   if (
     window.CondoCloud &&
     window.CondoCloud.isCloudEnabled() &&
@@ -7807,6 +7904,18 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
   window.addEventListener('resize', syncMobileBottomNavViewport);
   window.addEventListener('orientationchange', syncMobileBottomNavViewport);
+
+  const params = new URLSearchParams(window.location.search);
+  const impersonateId = params.get('impersonate') || (() => { try { return sessionStorage.getItem('condogest_impersonate_id'); } catch (e) { return null; } })();
+  if (impersonateId) {
+    const ok = await startSpyMode(impersonateId);
+    if (ok) {
+      setInterval(() => {
+        refreshAdminWorkspaceCloud(true);
+      }, 20000);
+      return;
+    }
+  }
 
   if (AppState.db.session && AppState.db.session.isLoggedIn && AppState.db.session.activeRole) {
     AppState.viewMode = AppState.db.session.activeRole;
