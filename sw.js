@@ -1,10 +1,10 @@
-const CACHE_NAME = 'condogest-clean-v4';
+const CACHE_NAME = 'condogest-clean-v5';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './data.js',
-  './app.js',
+  './config.js',
+  './src/boot.js',
   './manifest.json',
   './icon.svg'
 ];

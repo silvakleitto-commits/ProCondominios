@@ -1,25 +1,28 @@
+import { renderAll } from '../app/render.js';
+import { AppState } from '../app/state.js';
+import { formatBRL } from '../utils/format.js';
+import { Icons } from '../utils/icons.js';
+import { showToast } from '../utils/toast.js';
+
 /**
  * ProCondominios - Landing Page de Alta Conversão para Síndicos Profissionais
  * Módulo isolado da aplicação logada.
  */
 
-const LandingState = {
+export const LandingState = {
   tourTab: 'syndic', // 'syndic' | 'resident' | 'inspection'
   billingCycle: 'monthly', // 'monthly' | 'annual'
   calcCondos: 4,
   calcUnits: 220
 };
-
-function getWhatsAppNumber() {
+export function getWhatsAppNumber() {
   return (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.WHATSAPP_NUMBER) || '5555992076676';
 }
-
-function getWhatsAppLink(message) {
+export function getWhatsAppLink(message) {
   const num = getWhatsAppNumber();
   return `https://wa.me/${num}?text=${encodeURIComponent(message)}`;
 }
-
-function openPortalFromLanding(role = 'resident', authMode = 'login') {
+export function openPortalFromLanding(role = 'resident', authMode = 'login') {
   AppState.publicView = 'login';
   AppState.db.session.loginChoiceRole = role;
   AppState.db.session.authMode = role === 'admin' ? authMode : 'login';
@@ -27,38 +30,32 @@ function openPortalFromLanding(role = 'resident', authMode = 'login') {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   renderAll();
 }
-
-function backToLandingPage() {
+export function backToLandingPage() {
   AppState.publicView = 'landing';
   AppState.activeModal = null;
   window.scrollTo({ top: 0, behavior: 'smooth' });
   renderAll();
 }
-
-function scrollToLandingSection(id) {
+export function scrollToLandingSection(id) {
   const el = document.getElementById(id);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
-
-function setLandingTourTab(tab) {
+export function setLandingTourTab(tab) {
   LandingState.tourTab = tab;
   renderAll();
 }
-
-function toggleLandingBilling(cycle) {
+export function toggleLandingBilling(cycle) {
   LandingState.billingCycle = cycle;
   renderAll();
 }
-
-function selectPlanForWhatsApp(planName, price) {
+export function selectPlanForWhatsApp(planName, price) {
   const cycleLabel = LandingState.billingCycle === 'annual' ? 'Anual' : 'Mensal';
   const msg = `Olá! Tenho interesse em assinar o *Plano ${planName}* (${cycleLabel} - R$ ${price}/mês) da plataforma *ProCondominios*. Gostaria de ativar minha conta!`;
   window.open(getWhatsAppLink(msg), '_blank', 'noopener');
 }
-
-function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCycle) {
+export function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCycle) {
   const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
   let planId = 'administradora';
   let reason = 'Carteira acima de 8 condomínios ou 600 unidades — acesso ilimitado.';
@@ -101,13 +98,11 @@ function calculateRecommendedPlan(condos, units, cycle = LandingState.billingCyc
     perUnit
   };
 }
-
-function setLandingCalcBilling(cycle) {
+export function setLandingCalcBilling(cycle) {
   LandingState.billingCycle = cycle;
   renderAll();
 }
-
-function updateLandingCalculator(source = 'number') {
+export function updateLandingCalculator(source = 'number') {
   const condosInput = document.getElementById('lpCalcCondos');
   const condosRange = document.getElementById('lpCalcCondosRange');
   const unitsInput = document.getElementById('lpCalcUnits');
@@ -156,16 +151,14 @@ function updateLandingCalculator(source = 'number') {
   if (priceEl) priceEl.textContent = `R$ ${calc.finalPrice}/mês`;
   if (perUnitEl) perUnitEl.textContent = `${formatBRL(calc.perUnit)} / unidade`;
 }
-
-function hireCalculatedPlanOnWhatsApp() {
+export function hireCalculatedPlanOnWhatsApp() {
   const calc = calculateRecommendedPlan(LandingState.calcCondos, LandingState.calcUnits, LandingState.billingCycle);
   const cycleLabel = calc.isAnnual ? 'Anual (-20%)' : 'Mensal';
   const discountTxt = calc.volumeDiscount > 0 ? ` com *${calc.volumeDiscount}% de desconto por volume*` : '';
   const msg = `Olá! Fiz a simulação no site da *ProCondominios*:\n• Condomínios: *${LandingState.calcCondos}*\n• Unidades: *${LandingState.calcUnits}*\n• Plano indicado: *Plano ${calc.plan.name}* (${cycleLabel})${discountTxt}\n• Valor simulado: *R$ ${calc.finalPrice}/mês*\n\nQuero ativar essa condição!`;
   window.open(getWhatsAppLink(msg), '_blank', 'noopener');
 }
-
-function submitLandingChecklistLead(e) {
+export function submitLandingChecklistLead(e) {
   e.preventDefault();
   const name = document.getElementById('lpLeadName')?.value.trim() || 'Síndico';
   const email = document.getElementById('lpLeadEmail')?.value.trim() || '';
@@ -210,8 +203,7 @@ function submitLandingChecklistLead(e) {
   showToast('Checklist liberado!');
   renderAll();
 }
-
-function submitLandingQuoteForm(e) {
+export function submitLandingQuoteForm(e) {
   e.preventDefault();
   const name = document.getElementById('lpQuoteName')?.value.trim() || '';
   const whatsapp = document.getElementById('lpQuotePhone')?.value.trim() || '';
@@ -236,8 +228,7 @@ function submitLandingQuoteForm(e) {
   showToast('Abrindo WhatsApp com sua solicitação...');
   window.open(getWhatsAppLink(msg), '_blank', 'noopener');
 }
-
-function renderLandingTourMockup() {
+export function renderLandingTourMockup() {
   const tab = LandingState.tourTab;
   if (tab === 'resident') {
     return `
@@ -404,8 +395,7 @@ function renderLandingTourMockup() {
     </div>
   `;
 }
-
-function renderLandingPage() {
+export function renderLandingPage() {
   const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
   const isAnnual = LandingState.billingCycle === 'annual';
   const defaultWaMsg = 'Olá! Gostaria de conhecer os planos da plataforma ProCondominios para síndicos profissionais.';

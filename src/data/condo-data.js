@@ -1,10 +1,11 @@
+import { getCloudConfig, saveCloudConfig, getSupabaseClient, isCloudEnabled } from '../config/supabase.js';
+
 /**
  * CondoGest - Camada de Dados, Sessão e Integração Supabase
  * Funciona com Supabase na nuvem (multi-dispositivo) e mantém cache local em LocalStorage.
  */
 
 const STORAGE_KEY = 'condogest_prod_db_v8';
-const CLOUD_CONFIG_KEY = 'condogest_supabase_override';
 const LEGACY_STORAGE_KEYS = [
   'condogest_prod_db_v7',
   'condogest_prod_db_v6',
@@ -92,7 +93,7 @@ function normalizeDB(parsed) {
   };
 }
 
-function loadDB() {
+export function loadDB() {
   clearLegacyStorage();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -108,7 +109,7 @@ function loadDB() {
   }
 }
 
-function saveDB(db) {
+export function saveDB(db) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
   } catch (e) {
@@ -116,7 +117,7 @@ function saveDB(db) {
   }
 }
 
-function resetDB() {
+export function resetDB() {
   clearLegacyStorage();
   const fresh = createFreshDB();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
@@ -126,50 +127,6 @@ function resetDB() {
 /* ==========================================================================
    Cliente Supabase (Nuvem)
    ========================================================================== */
-let _supabaseClient = null;
-let _supabaseSignature = '';
-
-function getCloudConfig() {
-  const fileCfg = window.CONDOGEST_CONFIG || {};
-  let override = {};
-  try {
-    const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
-    if (raw) override = JSON.parse(raw);
-  } catch (e) {
-    override = {};
-  }
-  return {
-    url: (override.SUPABASE_URL || fileCfg.SUPABASE_URL || '').trim(),
-    anonKey: (override.SUPABASE_ANON_KEY || fileCfg.SUPABASE_ANON_KEY || '').trim()
-  };
-}
-
-function saveCloudConfig(url, anonKey) {
-  localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify({
-    SUPABASE_URL: (url || '').trim(),
-    SUPABASE_ANON_KEY: (anonKey || '').trim()
-  }));
-  _supabaseClient = null;
-  _supabaseSignature = '';
-}
-
-function getSupabaseClient() {
-  const cfg = getCloudConfig();
-  if (!cfg.url || !cfg.anonKey || !window.supabase || !window.supabase.createClient) {
-    return null;
-  }
-  const sig = `${cfg.url}|${cfg.anonKey}`;
-  if (_supabaseClient && _supabaseSignature === sig) {
-    return _supabaseClient;
-  }
-  _supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
-  _supabaseSignature = sig;
-  return _supabaseClient;
-}
-
-function isCloudEnabled() {
-  return Boolean(getSupabaseClient());
-}
 
 async function signupSyndicCloud({ fullName, cpf, email, phone, password, planId = 'essencial', inviteCode = '' }) {
   const sb = getSupabaseClient();
