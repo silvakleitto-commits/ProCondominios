@@ -1457,7 +1457,7 @@ textarea.form-control {
 }
 
 .lp-btn-emerald {
-  background: linear-gradient(180deg, #10b981, #059669);
+  background: linear-gradient(180deg, #047857, #065f46);
   border: none;
   color: #fff;
   padding: 9px 18px;
@@ -1468,7 +1468,7 @@ textarea.form-control {
 }
 
 .lp-btn-emerald-lg {
-  background: linear-gradient(180deg, #10b981, #059669);
+  background: linear-gradient(180deg, #047857, #065f46);
   border: none;
   color: #fff;
   padding: 14px 24px;
@@ -1965,7 +1965,7 @@ textarea.form-control {
 }
 
 .lp-mock-user-strip strong { display: block; font-size: 13.5px; color: #0f172a; }
-.lp-mock-user-strip small { font-size: 11.5px; color: #64748b; }
+.lp-mock-user-strip small { font-size: 11.5px; color: #475569; }
 
 .lp-pill-green {
   background: #dcfce7; color: #166534; font-size: 11px; font-weight: 700;
@@ -1988,7 +1988,7 @@ textarea.form-control {
 .lp-mock-kpis small {
   display: block;
   font-size: 11px;
-  color: #64748b;
+  color: #475569;
 }
 
 .lp-mock-kpis strong {
@@ -2020,7 +2020,7 @@ textarea.form-control {
 
 .lp-mock-card span {
   font-size: 11.5px;
-  color: #64748b;
+  color: #475569;
 }
 
 .lp-tag-green, .lp-tag-blue, .lp-tag-amber {
@@ -2157,7 +2157,7 @@ textarea.form-control {
 }
 
 .lp-billing-toggle button.active {
-  background: #10b981;
+  background: #047857;
   color: #fff;
 }
 
@@ -2199,7 +2199,7 @@ textarea.form-control {
   top: -13px;
   left: 50%;
   transform: translateX(-50%);
-  background: #10b981;
+  background: #047857;
   color: #fff;
   font-size: 11px;
   font-weight: 800;
@@ -2258,9 +2258,13 @@ textarea.form-control {
 }
 
 .lp-plan-features li span {
-  color: #10b981;
+  color: #34d399;
   font-weight: 800;
   margin-right: 6px;
+}
+
+.lp-plan-card.popular .lp-plan-features li span {
+  color: #047857;
 }
 
 .lp-btn-plan-outline {
@@ -2311,7 +2315,7 @@ textarea.form-control {
 .lp-calc-results small {
   display: block;
   font-size: 11.5px;
-  color: #64748b;
+  color: #475569;
 }
 
 .lp-calc-results strong {
@@ -2381,7 +2385,7 @@ textarea.form-control {
 }
 
 .lp-calc-discount-pill {
-  background: #059669;
+  background: #047857;
   color: #ffffff;
   font-size: 11.5px;
   font-weight: 800;
@@ -2416,7 +2420,7 @@ textarea.form-control {
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
-  color: #059669;
+  color: #047857;
 }
 
 .lp-quote-form {
@@ -2429,7 +2433,7 @@ textarea.form-control {
 
 .lp-footer {
   background: #0b192c;
-  color: #94a3b8;
+  color: #cbd5e1;
   padding: 28px 0;
 }
 
@@ -2463,7 +2467,7 @@ textarea.form-control {
   right: 22px;
   bottom: 22px;
   z-index: 80;
-  background: #10b981;
+  background: #047857;
   color: #fff;
   text-decoration: none;
   padding: 12px 18px;
@@ -2473,11 +2477,11 @@ textarea.form-control {
   gap: 8px;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 10px 28px rgba(16, 185, 129, 0.45);
+  box-shadow: 0 10px 28px rgba(4, 120, 87, 0.45);
 }
 
 .lp-whatsapp-float:hover {
-  background: #059669;
+  background: #065f46;
 }
 
 @media (max-width: 960px) {
