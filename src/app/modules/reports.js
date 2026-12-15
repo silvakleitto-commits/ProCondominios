@@ -283,6 +283,109 @@ export function renderAdmRelatorio() {
     </div>
   `;
 }
+function buildPhotoComparisonHtml(ins, refIns) {
+  const refPhotos = Array.isArray(refIns?.photos) ? refIns.photos : [];
+  const curPhotos = Array.isArray(ins?.photos) ? ins.photos : [];
+  const usedCur = new Set();
+  const pairs = [];
+
+  refPhotos.forEach((rp, idx) => {
+    const rpKey = `${rp.area || ''}|${rp.caption || ''}`.toLowerCase();
+    let matchIdx = curPhotos.findIndex((cp, ci) =>
+      !usedCur.has(ci) && `${cp.area || ''}|${cp.caption || ''}`.toLowerCase() === rpKey
+    );
+    if (matchIdx < 0 && idx < curPhotos.length && !usedCur.has(idx)) {
+      matchIdx = idx;
+    }
+    if (matchIdx >= 0) usedCur.add(matchIdx);
+    pairs.push({ entry: rp, exit: matchIdx >= 0 ? curPhotos[matchIdx] : null });
+  });
+
+  curPhotos.forEach((cp, ci) => {
+    if (!usedCur.has(ci)) pairs.push({ entry: null, exit: cp });
+  });
+
+  if (pairs.length === 0) return '';
+  return `
+    <div class="print-doc-section">
+      <h3>Comparativo Fotográfico — Entrada vs. Saída (${pairs.length})</h3>
+      <div style="font-size:10.5px;color:#475569;margin-bottom:6px;">
+        Referência (Entrada): <strong>${escapeAttr(refIns.type || 'Vistoria')}</strong> em ${escapeAttr(refIns.date || '-')} ·
+        Atual (Saída): <strong>${escapeAttr(ins.type || 'Vistoria')}</strong> em ${escapeAttr(ins.date || '-')}
+      </div>
+      <div class="print-compare-grid">
+        ${pairs.map((pair, idx) => `
+          <div class="print-compare-row">
+            <div class="print-compare-col">
+              <div class="print-compare-label">Entrada #${idx + 1} ${pair.entry?.area ? `· ${escapeAttr(pair.entry.area)}` : ''}</div>
+              ${pair.entry?.imageData
+                ? `<img src="${pair.entry.imageData}" alt="${escapeAttr(pair.entry.caption || 'Entrada')}" />`
+                : `<div class="print-compare-empty">Sem foto na Entrada</div>`}
+              <div class="print-doc-photo-cap">
+                <strong>${escapeAttr(pair.entry?.caption || '-')}</strong>
+                ${pair.entry?.date ? `<div>${escapeAttr(pair.entry.date)}</div>` : ''}
+              </div>
+            </div>
+            <div class="print-compare-col">
+              <div class="print-compare-label">Saída #${idx + 1} ${pair.exit?.area ? `· ${escapeAttr(pair.exit.area)}` : ''}</div>
+              ${pair.exit?.imageData
+                ? `<img src="${pair.exit.imageData}" alt="${escapeAttr(pair.exit.caption || 'Saída')}" />`
+                : `<div class="print-compare-empty">Sem foto na Saída</div>`}
+              <div class="print-doc-photo-cap">
+                <strong>${escapeAttr(pair.exit?.caption || '-')}</strong>
+                ${pair.exit?.date ? `<div>${escapeAttr(pair.exit.date)}</div>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function buildAuditAndAcceptanceHtml(ins) {
+  const audit = ins.auditTrail || {};
+  const acc = ins.digitalAcceptance || {};
+  const renderCard = (label, data) => {
+    if (!data || !data.name) {
+      return `
+        <div class="print-acceptance-card">
+          <strong>${label}</strong>
+          <div style="color:#94a3b8;margin-top:4px;">Aceite digital pendente</div>
+        </div>
+      `;
+    }
+    return `
+      <div class="print-acceptance-card">
+        <strong>${label}</strong>
+        <div>Nome: <strong>${escapeAttr(data.name)}</strong></div>
+        <div>Doc./CPF: ${escapeAttr(data.document || '-')}</div>
+        <div>Data/Hora: ${escapeAttr(data.acceptedAtLocal || data.acceptedAt || '-')}</div>
+        <div>Modalidade: ${escapeAttr(data.mode || 'Digital')}</div>
+        ${data.signatureData ? `<img class="print-signature-img" src="${data.signatureData}" alt="Assinatura ${escapeAttr(data.name)}" />` : ''}
+      </div>
+    `;
+  };
+
+  return `
+    <div class="print-audit-box">
+      <h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#0f172a;">
+        Trilha de Auditoria e Aceite Digital
+      </h3>
+      <div class="print-audit-meta">
+        <div><strong>Código Verificador:</strong> ${escapeAttr(audit.verificationCode || 'Aguardando conclusão')}</div>
+        <div><strong>ID da Vistoria:</strong> ${escapeAttr(ins.id || '-')}</div>
+        <div><strong>Vistoriador:</strong> ${escapeAttr(audit.inspectorName || ins.inspector || '-')}${audit.inspectorEmail ? ` (${escapeAttr(audit.inspectorEmail)})` : ''}</div>
+        <div><strong>Conclusão:</strong> ${escapeAttr(audit.completedAtLocal || ins.date || '-')}${audit.completedAt ? ` · UTC ${escapeAttr(audit.completedAt)}` : ''}</div>
+      </div>
+      <div class="print-acceptance-grid">
+        ${renderCard('Aceite do Vistoriador / Síndico', acc.inspector)}
+        ${renderCard('Aceite do Morador / Inquilino', acc.resident)}
+      </div>
+    </div>
+  `;
+}
+
 export function buildStructuredInspectionPrintHtml(ins) {
   if (!ins) return '<p>Nenhuma vistoria selecionada.</p>';
   const checklist = Array.isArray(ins.checklist) ? ins.checklist : [];
@@ -290,16 +393,21 @@ export function buildStructuredInspectionPrintHtml(ins) {
   const checked = checklist.filter(c => c.checked).length;
   const rate = total > 0 ? Math.round((checked / total) * 100) : 100;
   const photos = Array.isArray(ins.photos) ? ins.photos : [];
+  const audit = ins.auditTrail || {};
+  const refIns = ins.referenceInspectionId
+    ? (AppState.db.inspections || []).find(i => i.id === ins.referenceInspectionId)
+    : null;
 
   return `
     <div class="print-doc-header">
       <div>
-        <div class="print-doc-brand">ProCondominios · Laudo de Vistoria Predial</div>
-        <div class="print-doc-title">${ins.condoName || 'Condomínio'} — ${ins.type || 'Vistoria'}</div>
+        <div class="print-doc-brand">ProCondominios · Laudo Técnico de Vistoria</div>
+        <div class="print-doc-title">${escapeAttr(ins.condoName || 'Condomínio')}${ins.unit ? ` — ${escapeAttr(ins.unit)}` : ''} · ${escapeAttr(ins.type || 'Vistoria')}</div>
       </div>
       <div class="print-doc-meta">
-        <div>Data: <strong>${ins.date || '-'}${ins.time ? ` às ${ins.time}` : ''}</strong></div>
-        <div>Vistoriador: <strong>${ins.inspector || '-'}</strong></div>
+        <div>Data: <strong>${escapeAttr(ins.date || '-')}${ins.time ? ` às ${escapeAttr(ins.time)}` : ''}</strong></div>
+        <div>Vistoriador: <strong>${escapeAttr(audit.inspectorName || ins.inspector || '-')}</strong></div>
+        ${audit.verificationCode ? `<div>Cód. Verificador: <strong>${escapeAttr(audit.verificationCode)}</strong></div>` : ''}
         <div>Emitido em: ${todayFormatted()}</div>
       </div>
     </div>
@@ -307,7 +415,7 @@ export function buildStructuredInspectionPrintHtml(ins) {
     <div class="print-doc-kpis">
       <div class="print-doc-kpi">
         <div class="print-doc-kpi-label">Status</div>
-        <div class="print-doc-kpi-val" style="font-size:13px;">${ins.status || '-'}</div>
+        <div class="print-doc-kpi-val" style="font-size:13px;">${escapeAttr(ins.status || '-')}</div>
       </div>
       <div class="print-doc-kpi">
         <div class="print-doc-kpi-label">Itens Verificados</div>
@@ -318,7 +426,7 @@ export function buildStructuredInspectionPrintHtml(ins) {
         <div class="print-doc-kpi-val">${rate}%</div>
       </div>
       <div class="print-doc-kpi">
-        <div class="print-doc-kpi-label">Fotos Gerais</div>
+        <div class="print-doc-kpi-label">Fotos Registradas</div>
         <div class="print-doc-kpi-val">${photos.length}</div>
       </div>
     </div>
@@ -331,7 +439,8 @@ export function buildStructuredInspectionPrintHtml(ins) {
             <tr>
               <th style="width:32px;">#</th>
               <th>Item Inspecionado</th>
-              <th style="width:120px;">Situação</th>
+              <th style="width:90px;">Estado</th>
+              <th style="width:110px;">Situação</th>
             </tr>
           </thead>
           <tbody>
@@ -339,18 +448,20 @@ export function buildStructuredInspectionPrintHtml(ins) {
               <tr>
                 <td>${idx + 1}</td>
                 <td>
-                  <strong>${item.label || '-'}</strong>
+                  <strong>${escapeAttr(item.name || item.label || '-')}</strong>
+                  ${item.note ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">Obs.: ${escapeAttr(item.note)}</div>` : ''}
                   ${Array.isArray(item.photos) && item.photos.length > 0 ? `
                     <div class="print-doc-photos">
                       ${item.photos.map(ph => ph.imageData ? `
                         <div class="print-doc-photo-card">
                           <img src="${ph.imageData}" alt="${escapeAttr(ph.caption || 'Foto')}" />
-                          <div class="print-doc-photo-cap">${ph.caption || 'Registro'}</div>
+                          <div class="print-doc-photo-cap">${escapeAttr(ph.caption || 'Registro')}${ph.date ? ` · ${escapeAttr(ph.date)}` : ''}</div>
                         </div>
                       ` : '').join('')}
                     </div>
                   ` : ''}
                 </td>
+                <td>${escapeAttr(item.rating || 'Bom')}</td>
                 <td><strong>${item.checked ? '✓ Conforme' : '⚠️ Pendente'}</strong></td>
               </tr>
             `).join('')}
@@ -362,23 +473,28 @@ export function buildStructuredInspectionPrintHtml(ins) {
     ${ins.observations ? `
       <div class="print-doc-section">
         <h3>Observações Técnicas</h3>
-        <p style="white-space:pre-wrap;">${ins.observations}</p>
+        <p style="white-space:pre-wrap;">${escapeAttr(ins.observations)}</p>
       </div>
     ` : ''}
 
-    ${photos.length > 0 ? `
+    ${refIns ? buildPhotoComparisonHtml(ins, refIns) : (photos.length > 0 ? `
       <div class="print-doc-section">
         <h3>Registro Fotográfico Geral (${photos.length})</h3>
         <div class="print-doc-photos">
           ${photos.map(ph => ph.imageData ? `
             <div class="print-doc-photo-card">
               <img src="${ph.imageData}" alt="${escapeAttr(ph.caption || 'Foto')}" />
-              <div class="print-doc-photo-cap">${ph.caption || 'Foto da vistoria'}</div>
+              <div class="print-doc-photo-cap">
+                <strong>${escapeAttr(ph.caption || 'Foto da vistoria')}</strong>
+                ${ph.area || ph.date ? `<div>${escapeAttr(ph.area || '')}${ph.date ? ` · ${escapeAttr(ph.date)}` : ''}</div>` : ''}
+              </div>
             </div>
           ` : '').join('')}
         </div>
       </div>
-    ` : ''}
+    ` : '')}
+
+    ${buildAuditAndAcceptanceHtml(ins)}
   `;
 }
 export function buildStructuredRelatorioPrintHtml(type) {

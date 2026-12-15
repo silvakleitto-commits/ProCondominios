@@ -79,6 +79,38 @@ function getPlanConfig(planId) {
   return plans.find(p => p.id === planId) || { id: planId || 'essencial', name: planId || 'Essencial', maxCondos: 2, maxUnits: 150 };
 }
 
+function getManagerEffectiveLimits(m) {
+  const pCfg = getPlanConfig(m.planId);
+  const rawCondos = m.maxCondominios !== undefined && m.maxCondominios !== null
+    ? Number(m.maxCondominios)
+    : (pCfg.maxCondos > 9999 ? -1 : pCfg.maxCondos);
+  const rawUnits = m.maxUnidades !== undefined && m.maxUnidades !== null
+    ? Number(m.maxUnidades)
+    : (pCfg.maxUnits > 9999 ? -1 : pCfg.maxUnits);
+  return {
+    maxCondos: rawCondos,
+    maxUnits: rawUnits,
+    condosUnlimited: rawCondos < 0,
+    unitsUnlimited: rawUnits < 0
+  };
+}
+
+function onEditPlanChange(planId) {
+  const cEl = document.getElementById('editMaxCondos');
+  const uEl = document.getElementById('editMaxUnits');
+  if (!cEl || !uEl) return;
+  if (planId === 'administradora') {
+    cEl.value = '-1';
+    uEl.value = '-1';
+  } else if (planId === 'profissional') {
+    cEl.value = '8';
+    uEl.value = '600';
+  } else if (planId === 'essencial') {
+    cEl.value = '2';
+    uEl.value = '150';
+  }
+}
+
 function getPlanLabel(planId) {
   return getPlanConfig(planId).name;
 }
@@ -331,6 +363,10 @@ async function saveEditModal(e) {
   const status = document.getElementById('editStatus').value;
   const phone = document.getElementById('editPhone').value.trim();
   const paymentLink = document.getElementById('editPayLink').value.trim();
+  const maxCondosRaw = document.getElementById('editMaxCondos')?.value;
+  const maxUnitsRaw = document.getElementById('editMaxUnits')?.value;
+  const maxCondos = maxCondosRaw !== undefined && maxCondosRaw !== '' ? parseInt(maxCondosRaw, 10) : null;
+  const maxUnits = maxUnitsRaw !== undefined && maxUnitsRaw !== '' ? parseInt(maxUnitsRaw, 10) : null;
 
   State.loading = true;
   render();
@@ -342,7 +378,9 @@ async function saveEditModal(e) {
     p_billing_status: status,
     p_phone: phone,
     p_reactivate: status === 'Em dia' || status === 'Trial',
-    p_payment_link: paymentLink
+    p_payment_link: paymentLink,
+    p_max_condominios: Number.isNaN(maxCondos) ? null : maxCondos,
+    p_max_unidades: Number.isNaN(maxUnits) ? null : maxUnits
   });
   State.loading = false;
   State.modal = null;
@@ -702,8 +740,9 @@ function renderClientesTab() {
               const days = daysUntil(m.dueDate);
               const cat = getManagerCategory(m);
               const pCfg = getPlanConfig(m.planId);
-              const condoLimitHit = Number(m.condoCount || 0) >= pCfg.maxCondos;
-              const unitLimitHit = Number(m.residentCount || 0) >= pCfg.maxUnits;
+              const eff = getManagerEffectiveLimits(m);
+              const condoLimitHit = !eff.condosUnlimited && Number(m.condoCount || 0) >= eff.maxCondos;
+              const unitLimitHit = !eff.unitsUnlimited && Number(m.residentCount || 0) >= eff.maxUnits;
               const statusBadge = cat === 'aguardando'
                 ? `<span class="badge badge-amber">⏳ Aguardando Pagto</span>`
                 : m.accessPaused
@@ -731,7 +770,7 @@ function renderClientesTab() {
                   <td>
                     <div style="font-weight:700;">${escapeHtml(pCfg.name)} · R$ ${Number(m.monthlyFee || 0).toFixed(2).replace('.', ',')}</div>
                     <div style="font-size:11.5px;color:${condoLimitHit || unitLimitHit ? '#dc2626' : '#64748b'};font-weight:${condoLimitHit || unitLimitHit ? '700' : '500'};">
-                      Cond.: ${m.condoCount || 0}/${pCfg.maxCondos > 9999 ? '∞' : pCfg.maxCondos} · Unid.: ${m.residentCount || 0}/${pCfg.maxUnits > 9999 ? '∞' : pCfg.maxUnits}
+                      Cond.: ${m.condoCount || 0}/${eff.condosUnlimited ? '∞' : eff.maxCondos} · Unid.: ${m.residentCount || 0}/${eff.unitsUnlimited ? '∞' : eff.maxUnits}
                     </div>
                   </td>
                   <td>
@@ -909,6 +948,7 @@ function renderHistoricoTab() {
 function renderEditModal() {
   const m = State.modal;
   if (!m) return '';
+  const eff = getManagerEffectiveLimits(m);
   return `
     <div class="modal-backdrop" onclick="if(event.target===this){State.modal=null;render();}">
       <div class="modal">
@@ -916,12 +956,22 @@ function renderEditModal() {
         <form onsubmit="saveEditModal(event)">
           <div class="form-group">
             <label class="form-label">Plano</label>
-            <select id="editPlan" class="input">
+            <select id="editPlan" class="input" onchange="onEditPlanChange(this.value)">
               <option value="essencial" ${m.planId === 'essencial' ? 'selected' : ''}>Essencial (até 2 cond. / 150 unid.)</option>
               <option value="profissional" ${m.planId === 'profissional' ? 'selected' : ''}>Profissional (até 8 cond. / 600 unid.)</option>
               <option value="administradora" ${m.planId === 'administradora' ? 'selected' : ''}>Administradora (Ilimitado)</option>
               <option value="personalizado" ${m.planId === 'personalizado' ? 'selected' : ''}>Personalizado</option>
             </select>
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="form-group">
+              <label class="form-label">Máx. Condomínios (-1 = ilimitado)</label>
+              <input id="editMaxCondos" type="number" min="-1" class="input" value="${eff.maxCondos}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">Máx. Unidades/Moradores (-1 = ilimitado)</label>
+              <input id="editMaxUnits" type="number" min="-1" class="input" value="${eff.maxUnits}" required />
+            </div>
           </div>
           <div class="grid-2" style="gap:10px;">
             <div class="form-group">

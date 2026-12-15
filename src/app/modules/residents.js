@@ -1,4 +1,4 @@
-import { getAdminPlanLimits } from './billing.js';
+import { formatPlanLimitError, getAdminPlanLimits } from './billing.js';
 import { openNewCondoModal } from './condos.js';
 import { closeModal, renderAll } from '../render.js';
 import { AppState } from '../state.js';
@@ -573,9 +573,16 @@ export async function executeResidentsBatchImport() {
   AppState.importInProgress = true;
   let importedCount = 0;
   let failedCount = 0;
+  let limitErrMsg = '';
+  const limits = getAdminPlanLimits();
   const cloudOn = window.CondoCloud && window.CondoCloud.isCloudEnabled() && AppState.db.currentUser.admin?.id;
 
   for (let i = 0; i < validRows.length; i++) {
+    if (Number.isFinite(limits.maxUnits) && (AppState.db.residents || []).length >= limits.maxUnits) {
+      limitErrMsg = `Limite do plano ${limits.name} atingido (${limits.maxUnits} unidades/moradores).`;
+      failedCount += (validRows.length - i);
+      break;
+    }
     const r = validRows[i];
     AppState.importProgressText = `Importando ${i + 1} de ${validRows.length}...`;
     renderAll();
@@ -593,6 +600,11 @@ export async function executeResidentsBatchImport() {
         password: r.password
       });
       if (!cloudRes.ok) {
+        if (String(cloudRes.error || '').includes('LIMITE_UNIDADES_ATINGIDO')) {
+          limitErrMsg = formatPlanLimitError(cloudRes.error);
+          failedCount += (validRows.length - i);
+          break;
+        }
         failedCount++;
         continue;
       }
@@ -623,9 +635,11 @@ export async function executeResidentsBatchImport() {
   AppState.condominosTab = 'Lista';
 
   showToast(
-    failedCount > 0
-      ? `${importedCount} importado(s) e ${failedCount} falharam.`
-      : `${importedCount} morador(es) importado(s) com sucesso!`
+    limitErrMsg
+      ? `${limitErrMsg} (${importedCount} importado(s) antes do limite.)`
+      : failedCount > 0
+        ? `${importedCount} importado(s) e ${failedCount} falharam.`
+        : `${importedCount} morador(es) importado(s) com sucesso!`
   );
   renderAll();
 }
@@ -672,7 +686,7 @@ export function openNewResidentModal(defaultCondoId = '') {
 }
 export async function saveNewResident() {
   const limits = getAdminPlanLimits();
-  if ((AppState.db.residents || []).length >= limits.maxUnits) {
+  if (Number.isFinite(limits.maxUnits) && (AppState.db.residents || []).length >= limits.maxUnits) {
     showToast(`Limite do plano ${limits.name} atingido (${limits.maxUnits} unidades/moradores). Faça upgrade para cadastrar mais.`);
     return;
   }
@@ -709,7 +723,7 @@ export async function saveNewResident() {
       password
     });
     if (!cloudRes.ok) {
-      showToast('Erro ao salvar morador na nuvem: ' + cloudRes.error);
+      showToast(formatPlanLimitError(cloudRes.error, 'Erro ao salvar morador na nuvem:'));
       return;
     }
   }

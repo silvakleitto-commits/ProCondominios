@@ -297,6 +297,8 @@ export async function handleUnifiedLoginSubmit(e) {
         email: prof.email || (identifier.includes('@') ? identifierLower : ''),
         phone: prof.phone || '',
         planId: prof.plan_id || 'essencial',
+        maxCondominios: prof.max_condominios ?? null,
+        maxUnidades: prof.max_unidades ?? null,
         monthlyFee: Number(prof.monthly_fee || 97),
         dueDate: prof.due_date || '',
         billingStatus: prof.billing_status || 'Em dia',
@@ -416,6 +418,7 @@ export async function handleUnifiedLoginSubmit(e) {
     AppState.db.condos = res.condos || [];
     AppState.db.boletos = res.boletos || [];
     AppState.db.tickets = res.tickets || [];
+    AppState.db.inspections = res.inspections || [];
     AppState.db.documents = res.documents || [];
     AppState.db.spaces = res.spaces || [];
     AppState.db.notices = res.notices || [];

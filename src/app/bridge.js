@@ -12,12 +12,12 @@ import { deleteCondo, downloadCondoReportXLSX, exportCondoFullReport, openCondoD
 import { openCondoDashboard } from './modules/dashboard.js';
 import { deleteDocument, openDocumentModal, openNewDocumentModal, saveNewDocument, toggleDocAllCondos } from './modules/documents.js';
 import { deleteEmergencyContact, openNewEmergencyContactModal, saveEmergencyContact } from './modules/emergency.js';
-import { completeInspection, deleteChecklistItemInModal, deleteScheduledInspection, handleChecklistItemPhotoFile, handleVistoriaPhotoFile, openAddChecklistItemModal, openAddVistoriaPhotoModal, openCompletedInspectionModal, openInspectionScreen, openNewInspectionModal, saveChecklistEdits, saveInspectionDraft, saveNewChecklistItem, saveNewInspection, saveVistoriaPhoto, startImmediateInspection, toggleChecklistItem, triggerChecklistItemPhoto, updateInspectionObs } from './modules/inspections.js';
+import { clearAcceptanceCanvas, completeInspection, deleteChecklistItemInModal, deleteScheduledInspection, handleChecklistItemPhotoFile, handleVistoriaPhotoFile, openAddChecklistItemModal, openAddVistoriaPhotoModal, openCompletedInspectionModal, openInspectionAcceptanceModal, openInspectionScreen, openNewInspectionModal, saveChecklistEdits, saveInspectionAcceptance, saveInspectionDraft, saveNewChecklistItem, saveNewInspection, saveVistoriaPhoto, startImmediateInspection, toggleChecklistItem, triggerChecklistItemPhoto, updateInspectionObs } from './modules/inspections.js';
 import { openNewNoticeModal, openNoticeModal, saveNewNotice } from './modules/notices.js';
 import { copyPendingPhoto, dispatchPendingWhatsApp, extendPendingDeadline, openNewPendingModal, openPendingDetailModal, resolvePendingFromInspectionModal, resolvePendingItem, saveManualPending, savePendingEdit } from './modules/pendings.js';
 import { copyQrUrl, downloadQrCode, openPlatformQrModal, printQrPosterModal } from './modules/qrcodes.js';
 import { exportInspectionReportPDF, openRelatorioDocumentModal } from './modules/reports.js';
-import { applyResReportRange, changeReservationMonth, handleCalendarDayClick, handleFilePhotoSelect, removeDraftPhoto, setResReportPreset, submitNewResidentTicket, updateTicketDraftField } from './modules/resident.js';
+import { applyResReportRange, changeReservationMonth, handleCalendarDayClick, handleFilePhotoSelect, openResidentInspectionAcceptanceModal, removeDraftPhoto, setResReportPreset, submitNewResidentTicket, submitResidentInspectionAcceptance, updateTicketDraftField } from './modules/resident.js';
 import { clearResidentsImportPreview, deleteResident, downloadResidentsTemplateCSV, executeResidentsBatchImport, exportResidentsBatchPDF, exportResidentsBatchXLSX, handleResidentsImportFile, openNewResidentModal, openResidentDetailModal, parsePastedResidentsList, saveNewResident, setAllExportCondos, toggleExportCondoId } from './modules/residents.js';
 import { cancelAdminSpaceReservation, changeAdmSpaceMonth, confirmAdminSpaceReservation, confirmSpaceReservation, deleteSpace, handleAdminSpaceDayClick, openEditSpaceModal, openNewSpaceModal, openSpaceReserveModal, saveEditedSpace, saveNewSpace } from './modules/spaces.js';
 import { deleteTeamMember, openNewTeamMemberModal, resetTeamMemberPassword, saveTeamMember, toggleTeamMemberActive } from './modules/team.js';
@@ -35,6 +35,7 @@ Object.assign(window, {
   changeAdmSpaceMonth,
   changeReservationMonth,
   classifyAndSetTicketDeadline,
+  clearAcceptanceCanvas,
   clearAllData,
   clearResidentsImportPreview,
   closeModal,
@@ -84,6 +85,7 @@ Object.assign(window, {
   openCondoDetailModal,
   openDocumentModal,
   openEditSpaceModal,
+  openInspectionAcceptanceModal,
   openInspectionScreen,
   openNewCondoModal,
   openNewDocumentModal,
@@ -99,6 +101,7 @@ Object.assign(window, {
   openPlatformQrModal,
   openRelatorioDocumentModal,
   openResidentDetailModal,
+  openResidentInspectionAcceptanceModal,
   openSpaceReserveModal,
   openTicketModal,
   openTicketPhotoZoomModal,
@@ -115,6 +118,7 @@ Object.assign(window, {
   saveCloudConfigFromModal,
   saveEditedSpace,
   saveEmergencyContact,
+  saveInspectionAcceptance,
   saveInspectionDraft,
   saveManualPending,
   saveNewChecklistItem,
@@ -136,6 +140,7 @@ Object.assign(window, {
   startImmediateInspection,
   submitForcePasswordChange,
   submitNewResidentTicket,
+  submitResidentInspectionAcceptance,
   toggleChecklistItem,
   toggleDocAllCondos,
   toggleExportCondoId,

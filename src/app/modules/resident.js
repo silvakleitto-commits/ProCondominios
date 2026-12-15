@@ -1,8 +1,9 @@
 import { syncAdminRow } from '../cloud-sync.js';
 import { getResidentAvailableSpaces } from '../headings.js';
 import { isDocVisibleForCondo } from './documents.js';
+import { initAcceptanceCanvas } from './inspections.js';
 import { getSpaceDayStatus, openSpaceReserveModal } from './spaces.js';
-import { renderAll } from '../render.js';
+import { closeModal, renderAll } from '../render.js';
 import { AppState } from '../state.js';
 import { getTicketDeadlineInfo } from '../../utils/deadline.js';
 import { escapeAttr } from '../../utils/dom.js';
@@ -674,8 +675,11 @@ export function renderResVistorias() {
   const endDt = parseInspectionDate(endIso);
 
   const condoInspections = (AppState.db.inspections || []).filter(ins => {
-    if (!userCondo) return true;
-    return (ins.condoName || '').trim().toLowerCase() === userCondo;
+    const sameCondo = !userCondo || (ins.condoName || '').trim().toLowerCase() === userCondo;
+    if (!sameCondo) return false;
+    const insUnit = (ins.unit || '').trim().toLowerCase();
+    const resUnit = (user.unit || '').trim().toLowerCase();
+    return !insUnit || !resUnit || insUnit === resUnit;
   });
 
   const filtered = rangeError ? [] : condoInspections.filter(ins => {
@@ -769,12 +773,14 @@ export function renderResVistorias() {
               <div class="app-card">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
                   <div>
-                    <h4 style="font-size:15px;font-weight:800;color:#0f172a;margin:0;">${ins.type}</h4>
+                    <h4 style="font-size:15px;font-weight:800;color:#0f172a;margin:0;">${ins.type}${ins.unit ? ` · ${escapeAttr(ins.unit)}` : ''}</h4>
                     <p style="font-size:12.5px;color:#64748b;margin:3px 0 0;">${ins.condoName} · ${ins.date} às ${ins.time || '09:00'} · Resp.: ${ins.inspector || 'Gestor'}</p>
+                    ${ins.auditTrail?.verificationCode ? `<p style="font-size:11px;color:#475569;margin:2px 0 0;">Código verificador: <strong>${escapeAttr(ins.auditTrail.verificationCode)}</strong></p>` : ''}
                   </div>
-                  <div style="display:flex;gap:8px;align-items:center;">
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                     <span class="status-badge ${ins.status === 'Concluída' ? 'paid' : 'open'}">${ins.status}</span>
                     <span style="font-size:13px;font-weight:800;color:${confColor};">${conf}% conforme</span>
+                    ${ins.digitalAcceptance?.resident ? `<span class="status-badge paid">✍️ Aceito</span>` : ''}
                   </div>
                 </div>
 
@@ -789,12 +795,19 @@ export function renderResVistorias() {
                 </div>
 
                 ${(ins.photos || []).length > 0 ? `
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
                     ${ins.photos.map(p => p.imageData ? `
                       <img src="${p.imageData}" alt="${escapeAttr(p.caption || 'Foto')}" onclick="openPhotoZoomModal('${p.imageData}', '${escapeAttr(p.caption || ins.type)}')" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;cursor:pointer;" />
                     ` : '').join('')}
                   </div>
                 ` : ''}
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #f1f5f9;">
+                  <button class="btn-outline-sm" onclick="AppState.activeInspectionId='${ins.id}'; exportInspectionReportPDF();">📄 Laudo PDF</button>
+                  <button class="btn-solid-sm" style="background:${ins.digitalAcceptance?.resident ? '#059669' : '#2563eb'};" onclick="openResidentInspectionAcceptanceModal('${ins.id}')">
+                    ${ins.digitalAcceptance?.resident ? '✓ Ver / Atualizar Aceite' : '✍️ Registrar Aceite Digital'}
+                  </button>
+                </div>
               </div>
             `;
           }).join('')}
@@ -802,4 +815,96 @@ export function renderResVistorias() {
       `}
     ` : ''}
   `;
+}
+
+export function openResidentInspectionAcceptanceModal(insId) {
+  const ins = (AppState.db.inspections || []).find(i => i.id === insId);
+  if (!ins) return;
+  const user = AppState.db.currentUser.resident || {};
+  const existing = ins.digitalAcceptance?.resident || null;
+  AppState.activeModal = {
+    title: '✍️ Aceite Digital do Laudo de Vistoria',
+    html: `
+      <div style="font-size:12.5px;color:#475569;margin-bottom:12px;">
+        <strong>${escapeAttr(ins.condoName)}</strong>${ins.unit ? ` · Unidade: <strong>${escapeAttr(ins.unit)}</strong>` : ''} · ${escapeAttr(ins.type)} (${escapeAttr(ins.date)})
+      </div>
+      ${existing ? `
+        <div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:8px;padding:10px 12px;font-size:12.5px;margin-bottom:12px;">
+          ✓ Aceite registrado por <strong>${escapeAttr(existing.name)}</strong> (${escapeAttr(existing.document)}) em ${escapeAttr(existing.acceptedAtLocal || existing.acceptedAt)}.
+        </div>
+      ` : ''}
+      <div class="form-group">
+        <label class="form-label">Nome Completo</label>
+        <input type="text" id="resAccNameInput" class="form-control" value="${escapeAttr(existing?.name || user.fullName || '')}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">CPF / Documento</label>
+        <input type="text" id="resAccDocInput" class="form-control" value="${escapeAttr(existing?.document || user.cpf || '')}" />
+      </div>
+      <div class="form-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label class="form-label" style="margin:0;">Assinatura na Tela (Opcional)</label>
+          <button type="button" class="btn-outline-sm" style="padding:3px 8px;font-size:11px;" onclick="clearAcceptanceCanvas()">Limpar</button>
+        </div>
+        <canvas id="acceptanceSignatureCanvas" width="440" height="140" style="width:100%;height:140px;border:1.5px dashed #94a3b8;border-radius:10px;background:#f8fafc;touch-action:none;cursor:crosshair;"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-outline-sm" onclick="closeModal()">Fechar</button>
+        <button type="button" class="btn-primary-blue" onclick="submitResidentInspectionAcceptance('${ins.id}')">Confirmar Aceite Digital</button>
+      </div>
+    `
+  };
+  renderAll();
+  setTimeout(initAcceptanceCanvas, 20);
+}
+
+export async function submitResidentInspectionAcceptance(insId) {
+  const ins = (AppState.db.inspections || []).find(i => i.id === insId);
+  if (!ins) return;
+  const fullName = document.getElementById('resAccNameInput')?.value.trim() || '';
+  const documentStr = document.getElementById('resAccDocInput')?.value.trim() || '';
+  if (!fullName || !documentStr) {
+    showToast('Informe seu nome completo e CPF/documento.');
+    return;
+  }
+  const canvas = document.getElementById('acceptanceSignatureCanvas');
+  const signatureData = canvas && canvas.dataset.signed === '1' ? canvas.toDataURL('image/png') : '';
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const resAuth = AppState.db.session?.residentAuth;
+
+  if (window.CondoCloud && window.CondoCloud.isCloudEnabled() && resAuth?.cpf && resAuth?.password) {
+    const cloudRes = await window.CondoCloud.acceptInspectionResidentCloud({
+      cpf: resAuth.cpf,
+      password: resAuth.password,
+      inspectionId: ins.id,
+      fullName,
+      document: documentStr,
+      signatureData,
+      userAgent: ua
+    });
+    if (!cloudRes.ok) {
+      showToast('Erro ao registrar aceite na nuvem: ' + (cloudRes.error || 'Tente novamente.'));
+      return;
+    }
+    ins.digitalAcceptance = cloudRes.digitalAcceptance || ins.digitalAcceptance || {};
+  } else {
+    const now = new Date();
+    ins.digitalAcceptance = {
+      ...(ins.digitalAcceptance || {}),
+      resident: {
+        name: fullName,
+        document: documentStr,
+        unit: AppState.db.currentUser.resident?.unit || ins.unit || '',
+        acceptedAt: now.toISOString(),
+        acceptedAtLocal: `${todayFormatted()} ${now.toTimeString().slice(0, 8)}`,
+        mode: 'Portal do Condômino (remoto)',
+        userAgent: ua,
+        signatureData
+      }
+    };
+  }
+
+  window.CondoData.saveDB(AppState.db);
+  closeModal();
+  showToast('Aceite digital registrado com sucesso!');
 }

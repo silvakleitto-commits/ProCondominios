@@ -2727,4 +2727,106 @@ textarea.form-control {
     color: #334155;
     background: #f8fafc !important;
   }
+
+  .print-compare-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  .print-compare-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-compare-col {
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-compare-label {
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 4px 6px;
+    background: #f1f5f9 !important;
+    color: #1e293b;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .print-compare-col img {
+    width: 100%;
+    height: 130px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .print-compare-empty {
+    height: 130px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #94a3b8;
+    background: #f8fafc !important;
+  }
+
+  .print-audit-box {
+    margin-top: 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #f8fafc !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-audit-meta {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px 12px;
+    font-size: 10.5px;
+    color: #334155;
+    margin-bottom: 10px;
+  }
+
+  .print-acceptance-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-acceptance-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: #ffffff !important;
+    font-size: 10px;
+    color: #334155;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-signature-img {
+    max-width: 100%;
+    max-height: 54px;
+    object-fit: contain;
+    display: block;
+    margin-top: 6px;
+    border-bottom: 1px solid #94a3b8;
+  }
 }
