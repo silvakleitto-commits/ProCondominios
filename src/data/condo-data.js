@@ -296,7 +296,7 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     sb.from('documents').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
     sb.from('spaces').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: true }),
     sb.from('notices').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
-    sb.from('profiles').select('must_change_password,access_paused,paused_reason').eq('id', syndicId).maybeSingle()
+    sb.from('profiles').select('must_change_password,access_paused,paused_reason,plan_id,max_condominios,max_unidades').eq('id', syndicId).maybeSingle()
   ]);
 
   const ws = mapSyndicWorkspaceRows({
@@ -404,7 +404,11 @@ function mapSyndicWorkspaceRows({ condos, residents, boletos, tickets, inspectio
       inspector: i.inspector,
       observations: i.observations,
       photos: i.photos || [],
-      checklist: i.checklist || []
+      checklist: i.checklist || [],
+      unit: i.unit || '',
+      referenceInspectionId: i.reference_inspection_id || null,
+      auditTrail: i.audit_trail || {},
+      digitalAcceptance: i.digital_acceptance || {}
     })),
     pendings: (pendingsRes.data || []).map(p => ({
       id: p.id,
@@ -565,6 +569,23 @@ async function changeSyndicPasswordCloud(newPassword) {
   return { ok: true };
 }
 
+async function acceptInspectionResidentCloud({ cpf, password, inspectionId, fullName, document, signatureData, userAgent }) {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+  const { data, error } = await sb.rpc('resident_accept_inspection', {
+    p_cpf: cpf,
+    p_password: password,
+    p_inspection_id: inspectionId,
+    p_full_name: fullName || '',
+    p_document: document || '',
+    p_signature_data: signatureData || '',
+    p_user_agent: userAgent || ''
+  });
+  if (error) return { ok: false, error: error.message };
+  if (!data || !data.ok) return { ok: false, error: data?.error || 'Falha ao registrar aceite digital.' };
+  return data;
+}
+
 async function logoutCloud() {
   const sb = getSupabaseClient();
   if (!sb) return;
@@ -593,5 +614,6 @@ window.CondoCloud = {
   upsertRowCloud,
   deleteRowCloud,
   uploadPhotoCloud,
+  acceptInspectionResidentCloud,
   logoutCloud
 };

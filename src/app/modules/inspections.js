@@ -10,6 +10,174 @@ import { showToast } from '../../utils/toast.js';
 export function isInspectionCompleted(ins) {
   return String(ins?.status || '').startsWith('Concluída');
 }
+
+export function computeInspectionVerificationCode(ins) {
+  const payload = [
+    ins.id || '',
+    ins.condoName || '',
+    ins.unit || '',
+    ins.type || '',
+    ins.date || '',
+    ins.time || '',
+    ins.inspector || '',
+    (ins.checklist || []).map(c => `${c.name}:${c.checked ? 1 : 0}`).join(','),
+    (ins.photos || []).length
+  ].join('|');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i++) {
+    h ^= payload.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return 'PCV-' + (h >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+
+export function buildAuditTrailForInspection(ins) {
+  const admin = AppState.db.currentUser?.admin || {};
+  const now = new Date();
+  const prev = ins.auditTrail || {};
+  return {
+    inspectorId: prev.inspectorId || admin.id || '',
+    inspectorName: prev.inspectorName || admin.fullName || ins.inspector || 'Gestor',
+    inspectorEmail: prev.inspectorEmail || admin.email || '',
+    inspectorCpf: prev.inspectorCpf || admin.cpf || '',
+    startedAt: prev.startedAt || now.toISOString(),
+    completedAt: now.toISOString(),
+    completedAtLocal: `${todayFormatted()} ${now.toTimeString().slice(0, 8)}`,
+    verificationCode: computeInspectionVerificationCode(ins),
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  };
+}
+
+export function initAcceptanceCanvas() {
+  if (typeof document === 'undefined') return;
+  const canvas = document.getElementById('acceptanceSignatureCanvas');
+  if (!canvas || canvas.dataset.bound === '1') return;
+  canvas.dataset.bound = '1';
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  let drawing = false;
+  canvas.dataset.signed = '0';
+
+  const getPos = ev => {
+    const rect = canvas.getBoundingClientRect();
+    const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+    return {
+      x: (pt.clientX - rect.left) * (canvas.width / rect.width),
+      y: (pt.clientY - rect.top) * (canvas.height / rect.height)
+    };
+  };
+  const start = ev => {
+    drawing = true;
+    canvas.dataset.signed = '1';
+    const p = getPos(ev);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    if (ev.cancelable) ev.preventDefault();
+  };
+  const move = ev => {
+    if (!drawing) return;
+    const p = getPos(ev);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    if (ev.cancelable) ev.preventDefault();
+  };
+  const end = () => { drawing = false; };
+
+  canvas.addEventListener('mousedown', start);
+  canvas.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', end);
+  canvas.addEventListener('touchstart', start, { passive: false });
+  canvas.addEventListener('touchmove', move, { passive: false });
+  canvas.addEventListener('touchend', end);
+}
+
+export function clearAcceptanceCanvas() {
+  const canvas = document.getElementById('acceptanceSignatureCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  canvas.dataset.signed = '0';
+}
+
+export function openInspectionAcceptanceModal(insId) {
+  const ins = (AppState.db.inspections || []).find(i => i.id === insId);
+  if (!ins) return;
+  const admin = AppState.db.currentUser?.admin || {};
+  const acc = ins.digitalAcceptance || {};
+  AppState.activeModal = {
+    title: '✍️ Aceite Digital da Vistoria',
+    html: `
+      <div style="font-size:12.5px;color:#475569;margin-bottom:12px;">
+        <strong>${escapeAttr(ins.condoName)}</strong>${ins.unit ? ` · Unidade: <strong>${escapeAttr(ins.unit)}</strong>` : ''} · ${escapeAttr(ins.type)}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Quem está assinando?</label>
+        <select id="accRoleSelect" class="form-control" onchange="const n=document.getElementById('accNameInput');const d=document.getElementById('accDocInput');if(this.value==='inspector'){n.value='${escapeAttr(admin.fullName || ins.inspector || '')}';d.value='${escapeAttr(admin.cpf || admin.email || '')}';}else{n.value='';d.value='';}">
+          <option value="resident">Morador / Inquilino (Presencial)</option>
+          <option value="inspector">Vistoriador / Síndico</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nome Completo</label>
+        <input type="text" id="accNameInput" class="form-control" placeholder="Nome completo do signatário" value="${escapeAttr(acc.resident?.name || '')}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">CPF / Documento</label>
+        <input type="text" id="accDocInput" class="form-control" placeholder="000.000.000-00" value="${escapeAttr(acc.resident?.document || '')}" />
+      </div>
+      <div class="form-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label class="form-label" style="margin:0;">Assinatura na Tela (Opcional)</label>
+          <button type="button" class="btn-outline-sm" style="padding:3px 8px;font-size:11px;" onclick="clearAcceptanceCanvas()">Limpar</button>
+        </div>
+        <canvas id="acceptanceSignatureCanvas" width="440" height="140" style="width:100%;height:140px;border:1.5px dashed #94a3b8;border-radius:10px;background:#f8fafc;touch-action:none;cursor:crosshair;"></canvas>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="btn-outline-sm" onclick="closeModal()">Cancelar</button>
+        <button type="button" class="btn-primary-blue" onclick="saveInspectionAcceptance('${ins.id}')">Registrar Aceite Digital</button>
+      </div>
+    `
+  };
+  renderAll();
+  setTimeout(initAcceptanceCanvas, 20);
+}
+
+export function saveInspectionAcceptance(insId) {
+  const ins = (AppState.db.inspections || []).find(i => i.id === insId);
+  if (!ins) return;
+  const role = document.getElementById('accRoleSelect')?.value || 'resident';
+  const name = document.getElementById('accNameInput')?.value.trim() || '';
+  const doc = document.getElementById('accDocInput')?.value.trim() || '';
+  if (!name || !doc) {
+    showToast('Informe o nome completo e o CPF/documento para registrar o aceite.');
+    return;
+  }
+  const canvas = document.getElementById('acceptanceSignatureCanvas');
+  const signatureData = canvas && canvas.dataset.signed === '1' ? canvas.toDataURL('image/png') : '';
+  const now = new Date();
+  const entry = {
+    name,
+    document: doc,
+    unit: ins.unit || '',
+    acceptedAt: now.toISOString(),
+    acceptedAtLocal: `${todayFormatted()} ${now.toTimeString().slice(0, 8)}`,
+    mode: 'Presencial (Painel)',
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    signatureData
+  };
+  ins.digitalAcceptance = { ...(ins.digitalAcceptance || {}), [role]: entry };
+  if (!ins.auditTrail || !ins.auditTrail.verificationCode) {
+    ins.auditTrail = buildAuditTrailForInspection(ins);
+  }
+  window.CondoData.saveDB(AppState.db);
+  syncInspectionCloud(ins);
+  closeModal();
+  showToast('Aceite digital registrado na vistoria!');
+}
 export function openCompletedInspectionModal(insId, isMaximized = false) {
   const ins = (AppState.db.inspections || []).find(i => i.id === insId);
   if (!ins) return;
@@ -122,7 +290,8 @@ export function openCompletedInspectionModal(insId, isMaximized = false) {
         `}
       </div>
 
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid #f1f5f9;">
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid #f1f5f9;flex-wrap:wrap;">
+        <button class="btn-outline-sm" onclick="openInspectionAcceptanceModal('${ins.id}')">✍️ Aceite Digital</button>
         <button class="btn-outline-sm" onclick="closeModal(); AppState.activeInspectionId='${ins.id}'; AppState.adminScreen='adm-relatorio'; renderAll(); exportInspectionReportPDF();">📄 Imprimir / PDF</button>
         <button class="btn-primary-blue" onclick="closeModal()">Fechar</button>
       </div>
@@ -229,6 +398,15 @@ export function startImmediateInspection() {
     time: `${hh}:${mm}`,
     status: 'Em andamento',
     inspector: AppState.db.currentUser.admin.fullName || 'Gestor',
+    unit: '',
+    referenceInspectionId: null,
+    auditTrail: {
+      inspectorId: AppState.db.currentUser.admin.id || '',
+      inspectorName: AppState.db.currentUser.admin.fullName || 'Gestor',
+      inspectorEmail: AppState.db.currentUser.admin.email || '',
+      startedAt: now.toISOString()
+    },
+    digitalAcceptance: {},
     observations: '',
     photos: [],
     checklist: [
@@ -538,7 +716,11 @@ export function syncInspectionCloud(ins) {
     inspector: ins.inspector,
     observations: ins.observations,
     photos: ins.photos,
-    checklist: ins.checklist
+    checklist: ins.checklist,
+    unit: ins.unit || '',
+    reference_inspection_id: ins.referenceInspectionId || null,
+    audit_trail: ins.auditTrail || {},
+    digital_acceptance: ins.digitalAcceptance || {}
   });
 }
 export function toggleChecklistItem(insId, chkId) {
@@ -580,6 +762,7 @@ export function completeInspection(insId) {
   const total = ins.checklist.length;
   const checked = ins.checklist.filter(c => c.checked).length;
   ins.status = (total > 0 && checked === total) ? 'Concluída' : 'Concluída (Com Pendências)';
+  ins.auditTrail = buildAuditTrailForInspection(ins);
 
   const uncheckedItems = ins.checklist.filter(c => !c.checked);
   uncheckedItems.forEach(item => {
@@ -852,6 +1035,9 @@ export function saveVistoriaPhoto(insId) {
 export function openNewInspectionModal(defaultCondo = '') {
   const availableCondos = filterByInspectorCondos(AppState.db.condos, 'name');
   const hasCondos = availableCondos.length > 0;
+  const refCandidates = (AppState.db.inspections || []).filter(i =>
+    !defaultCondo || (i.condoName || '').toLowerCase() === defaultCondo.toLowerCase()
+  );
   AppState.activeModal = {
     title: 'Agendar Nova Vistoria',
     html: `
@@ -867,8 +1053,26 @@ export function openNewInspectionModal(defaultCondo = '') {
       </div>
       <div class="form-group">
         <label class="form-label">Tipo de Vistoria</label>
-        <input type="text" id="newInsType" class="form-control" placeholder="Ex: Vistoria periódica / Elevadores / Garagem" value="Vistoria periódica" />
+        <input type="text" id="newInsType" list="insTypeSuggestions" class="form-control" placeholder="Ex: Vistoria de Entrada / Saída / Periódica" value="Vistoria periódica" />
+        <datalist id="insTypeSuggestions">
+          <option value="Vistoria de Entrada"></option>
+          <option value="Vistoria de Saída"></option>
+          <option value="Vistoria Periódica"></option>
+        </datalist>
       </div>
+      <div class="form-group">
+        <label class="form-label">Unidade (opcional — deixe em branco para áreas comuns)</label>
+        <input type="text" id="newInsUnit" class="form-control" placeholder="Ex: Apto 101 / Bloco A - 202" />
+      </div>
+      ${refCandidates.length > 0 ? `
+        <div class="form-group">
+          <label class="form-label">Vistoria de Referência — Entrada (opcional, para comparativo de fotos)</label>
+          <select id="newInsRefId" class="form-control">
+            <option value="">Sem vistoria de referência</option>
+            ${refCandidates.map(r => `<option value="${r.id}">${escapeAttr(r.condoName)}${r.unit ? ` (${escapeAttr(r.unit)})` : ''} — ${escapeAttr(r.type)} · ${escapeAttr(r.date)}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
       <div class="form-group">
         <label class="form-label">Data</label>
         <input type="text" id="newInsDate" class="form-control" value="${todayFormatted()}" />
@@ -885,17 +1089,29 @@ export function openNewInspectionModal(defaultCondo = '') {
 export function saveNewInspection() {
   const condoName = document.getElementById('newInsCondo').value.trim() || 'Condomínio';
   const type = document.getElementById('newInsType').value.trim() || 'Vistoria periódica';
+  const unit = document.getElementById('newInsUnit')?.value.trim() || '';
+  const referenceInspectionId = document.getElementById('newInsRefId')?.value || null;
   const date = document.getElementById('newInsDate').value.trim() || todayFormatted();
   const time = document.getElementById('newInsTime').value || '09:00';
+  const admin = AppState.db.currentUser.admin || {};
 
   const newIns = {
     id: 'vist-' + Date.now(),
     condoName,
     type,
+    unit,
+    referenceInspectionId,
     date,
     time,
     status: 'Pendente',
-    inspector: AppState.db.currentUser.admin.fullName || 'Gestor',
+    inspector: admin.fullName || 'Gestor',
+    auditTrail: {
+      inspectorId: admin.id || '',
+      inspectorName: admin.fullName || 'Gestor',
+      inspectorEmail: admin.email || '',
+      startedAt: new Date().toISOString()
+    },
+    digitalAcceptance: {},
     observations: '',
     photos: [],
     checklist: [
@@ -918,18 +1134,7 @@ export function saveNewInspection() {
   AppState.db.inspections.unshift(newIns);
   AppState.activeInspectionId = newIns.id;
   window.CondoData.saveDB(AppState.db);
-  syncAdminRow('inspections', {
-    id: newIns.id,
-    condo_name: newIns.condoName,
-    type: newIns.type,
-    date: newIns.date,
-    time: newIns.time,
-    status: newIns.status,
-    inspector: newIns.inspector,
-    observations: newIns.observations,
-    photos: newIns.photos,
-    checklist: newIns.checklist
-  });
+  syncInspectionCloud(newIns);
   closeModal();
   showToast(`Vistoria em ${condoName} agendada!`);
 }

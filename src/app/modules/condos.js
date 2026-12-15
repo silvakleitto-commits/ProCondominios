@@ -1,5 +1,5 @@
 import { syncAdminRow, syncDeleteAdminRow } from '../cloud-sync.js';
-import { getAdminPlanLimits } from './billing.js';
+import { formatPlanLimitError, getAdminPlanLimits } from './billing.js';
 import { renderCondoDashboard } from './dashboard.js';
 import { closeModal, renderAll } from '../render.js';
 import { AppState } from '../state.js';
@@ -281,9 +281,9 @@ export function openNewCondoModal() {
   };
   renderAll();
 }
-export function saveNewCondo() {
+export async function saveNewCondo() {
   const limits = getAdminPlanLimits();
-  if ((AppState.db.condos || []).length >= limits.maxCondos) {
+  if (Number.isFinite(limits.maxCondos) && (AppState.db.condos || []).length >= limits.maxCondos) {
     showToast(`Limite do plano ${limits.name} atingido (${limits.maxCondos} condomínios). Faça upgrade para adicionar mais.`);
     return;
   }
@@ -307,8 +307,7 @@ export function saveNewCondo() {
     conformity: 100
   };
   AppState.db.condos.unshift(newCondo);
-  window.CondoData.saveDB(AppState.db);
-  syncAdminRow('condos', {
+  const cloudRes = await syncAdminRow('condos', {
     id: newCondo.id,
     name: newCondo.name,
     city: newCondo.city,
@@ -318,6 +317,14 @@ export function saveNewCondo() {
     status: newCondo.status,
     conformity: newCondo.conformity
   });
+  if (cloudRes && cloudRes.ok === false) {
+    AppState.db.condos = AppState.db.condos.filter(c => c.id !== newCondo.id);
+    window.CondoData.saveDB(AppState.db);
+    showToast(formatPlanLimitError(cloudRes.error, 'Não foi possível salvar o condomínio.'));
+    renderAll();
+    return;
+  }
+  window.CondoData.saveDB(AppState.db);
   closeModal();
   showToast(`Condomínio "${name}" cadastrado!`);
 }

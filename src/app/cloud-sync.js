@@ -72,11 +72,13 @@ export function syncPendingRowCloud(p) {
 export function syncAdminRow(table, row) {
   if (AppState.impersonatingManagerId) {
     showToast('Modo Espião (somente leitura): alterações não são gravadas na conta do gestor.');
-    return;
+    return Promise.resolve({ ok: false, error: 'Modo Espião (somente leitura).' });
   }
   const syndicId = AppState.db.currentUser.admin?.id;
-  if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return;
-  window.CondoCloud.upsertRowCloud(table, { ...row, syndic_id: syndicId });
+  if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) {
+    return Promise.resolve({ ok: true, localOnly: true });
+  }
+  return window.CondoCloud.upsertRowCloud(table, { ...row, syndic_id: syndicId });
 }
 export function syncDeleteAdminRow(table, id) {
   if (AppState.impersonatingManagerId) {
@@ -121,6 +123,8 @@ export async function startSpyMode(managerId) {
     email: mgr.email || '',
     phone: mgr.phone || '',
     planId: mgr.plan_id || 'essencial',
+    maxCondominios: mgr.max_condominios ?? null,
+    maxUnidades: mgr.max_unidades ?? null,
     monthlyFee: Number(mgr.monthly_fee || 97),
     dueDate: mgr.due_date || '',
     billingStatus: mgr.billing_status || 'Em dia',
@@ -189,6 +193,15 @@ export async function refreshAdminWorkspaceCloud(skipRenderIfModal = false) {
           return;
         }
         AppState.db.currentUser.admin.mustChangePassword = Boolean(workspace.profileStatus.must_change_password);
+        if (workspace.profileStatus.plan_id) {
+          AppState.db.currentUser.admin.planId = workspace.profileStatus.plan_id;
+        }
+        if (workspace.profileStatus.max_condominios !== undefined) {
+          AppState.db.currentUser.admin.maxCondominios = workspace.profileStatus.max_condominios;
+        }
+        if (workspace.profileStatus.max_unidades !== undefined) {
+          AppState.db.currentUser.admin.maxUnidades = workspace.profileStatus.max_unidades;
+        }
       }
       window.CondoData.saveDB(AppState.db);
       if (AppState.db.currentUser.admin?.mustChangePassword && !AppState.activeModal) {
@@ -220,6 +233,7 @@ export async function refreshResidentWorkspaceCloud(skipRenderIfModal = false) {
       AppState.db.condos = res.condos || [];
       AppState.db.boletos = res.boletos || [];
       AppState.db.tickets = res.tickets || [];
+      AppState.db.inspections = res.inspections || [];
       AppState.db.documents = res.documents || [];
       AppState.db.spaces = res.spaces || [];
       AppState.db.notices = res.notices || [];

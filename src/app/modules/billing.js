@@ -9,12 +9,35 @@ export function getAdminPlanLimits() {
   const planId = admin.planId || 'essencial';
   const plans = (window.CONDOGEST_CONFIG && window.CONDOGEST_CONFIG.PLANS) || [];
   const found = plans.find(p => p.id === planId);
+  const fallbackCondos = found && found.maxCondos ? found.maxCondos : 2;
+  const fallbackUnits = found && found.maxUnits ? found.maxUnits : 150;
+
+  const rawCondos = admin.maxCondominios !== undefined && admin.maxCondominios !== null
+    ? Number(admin.maxCondominios)
+    : fallbackCondos;
+  const rawUnits = admin.maxUnidades !== undefined && admin.maxUnidades !== null
+    ? Number(admin.maxUnidades)
+    : fallbackUnits;
+
   return {
     planId,
-    name: found ? found.name : 'Essencial',
-    maxCondos: found && found.maxCondos ? found.maxCondos : 2,
-    maxUnits: found && found.maxUnits ? found.maxUnits : 150
+    name: found ? found.name : (planId === 'personalizado' ? 'Personalizado' : 'Essencial'),
+    maxCondos: rawCondos < 0 ? Infinity : rawCondos,
+    maxUnits: rawUnits < 0 ? Infinity : rawUnits
   };
+}
+export function formatPlanLimitError(errMsg, fallbackMsg = 'Erro ao salvar na nuvem.') {
+  const raw = String(errMsg || '');
+  const limits = getAdminPlanLimits();
+  if (raw.includes('LIMITE_CONDOMINIOS_ATINGIDO')) {
+    const cap = Number.isFinite(limits.maxCondos) ? ` (${limits.maxCondos})` : '';
+    return `Limite de condomínios do plano ${limits.name}${cap} atingido. Faça upgrade ou solicite ampliação ao suporte.`;
+  }
+  if (raw.includes('LIMITE_UNIDADES_ATINGIDO')) {
+    const cap = Number.isFinite(limits.maxUnits) ? ` (${limits.maxUnits})` : '';
+    return `Limite de unidades/moradores do plano ${limits.name}${cap} atingido. Faça upgrade ou solicite ampliação ao suporte.`;
+  }
+  return raw ? `${fallbackMsg} ${raw}` : fallbackMsg;
 }
 export function renderAdminBillingBanner() {
   let spyBanner = '';
