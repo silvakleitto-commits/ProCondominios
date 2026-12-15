@@ -8,7 +8,118 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <title>ProCondominios — Sistema de Gestão Condominial</title>
+
+  <title>ProCondominios — Gestão de Condomínios para Síndicos Profissionais e Vistorias</title>
+  <meta name="description" content="Plataforma completa para gestão de condomínios e síndicos profissionais: vistorias com laudo PDF, chamados com fotos, reservas e portal do condômino." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://procondominios.com.br/" />
+
+  <!-- Open Graph / WhatsApp / LinkedIn / Instagram -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ProCondominios" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:url" content="https://procondominios.com.br/" />
+  <meta property="og:title" content="ProCondominios — Gestão de Condomínios para Síndicos Profissionais" />
+  <meta property="og:description" content="Vistorias prediais com laudo em PDF e aceite digital, chamados com fotos, reservas de áreas comuns e portal do condômino em uma só plataforma." />
+  <meta property="og:image" content="https://procondominios.com.br/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="ProCondominios — Sistema de Gestão Condominial" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ProCondominios — Gestão de Condomínios para Síndicos Profissionais" />
+  <meta name="twitter:description" content="Vistorias prediais com laudo em PDF, chamados com fotos, reservas e portal do condômino." />
+  <meta name="twitter:image" content="https://procondominios.com.br/og-image.png" />
+
+  <!-- Dados Estruturados (Schema.org JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "name": "ProCondominios",
+        "url": "https://procondominios.com.br/",
+        "logo": "https://procondominios.com.br/icon.svg"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "ProCondominios",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "url": "https://procondominios.com.br/",
+        "image": "https://procondominios.com.br/og-image.png",
+        "description": "Plataforma web para gestão de condomínios por síndicos profissionais e administradoras: vistorias técnicas com laudo em PDF e trilha de auditoria, chamados, pendências, reservas e portal do condômino.",
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Plano Essencial",
+            "price": "97.00",
+            "priceCurrency": "BRL",
+            "description": "Até 2 condomínios ativos e 150 unidades cadastradas (R$ 79/mês no plano anual)."
+          },
+          {
+            "@type": "Offer",
+            "name": "Plano Profissional",
+            "price": "197.00",
+            "priceCurrency": "BRL",
+            "description": "Até 8 condomínios ativos e 600 unidades cadastradas, com relatórios em PDF e importação em lote (R$ 159/mês no plano anual)."
+          },
+          {
+            "@type": "Offer",
+            "name": "Plano Administradora",
+            "price": "347.00",
+            "priceCurrency": "BRL",
+            "description": "Condomínios e unidades ilimitados com implantação assistida e suporte prioritário (R$ 279/mês no plano anual)."
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <!-- Evita flicker da landing para usuários já autenticados ou em modo espião -->
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search || '');
+        if (params.get('impersonate')) {
+          document.documentElement.classList.add('has-session');
+          return;
+        }
+        try {
+          if (window.sessionStorage && window.sessionStorage.getItem('condogest_impersonate_id')) {
+            document.documentElement.classList.add('has-session');
+            return;
+          }
+        } catch (e) {}
+        var raw = window.localStorage ? window.localStorage.getItem('condogest_prod_db_v8') : null;
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.session && parsed.session.isLoggedIn) {
+            document.documentElement.classList.add('has-session');
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html.has-session .seo-ssr-fallback { display: none !important; }
+    .seo-ssr-fallback {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      padding: 48px 20px;
+    }
+    .seo-ssr-wrap { max-width: 960px; margin: 0 auto; }
+    .seo-ssr-fallback h1 { font-size: clamp(28px, 4vw, 44px); font-weight: 800; line-height: 1.15; margin-bottom: 16px; }
+    .seo-ssr-fallback p { color: #cbd5e1; font-size: 16px; line-height: 1.6; margin-bottom: 20px; }
+    .seo-ssr-fallback h2 { font-size: 20px; font-weight: 700; margin: 28px 0 10px; color: #93c5fd; }
+    .seo-ssr-fallback ul { padding-left: 20px; color: #cbd5e1; line-height: 1.7; }
+  </style>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -17,7 +128,33 @@
 <body>
 
   <!-- Container Principal do Sistema Web ProCondominios -->
-  <div id="appRoot"></div>
+  <div id="appRoot">
+    <main class="seo-ssr-fallback">
+      <div class="seo-ssr-wrap">
+        <h1>Gestão Condominial Transparente, Técnica e Sem Improvisos.</h1>
+        <p>O <strong>ProCondominios</strong> é a plataforma web completa para síndicos profissionais, administradoras e condomínios: execute vistorias prediais com laudo em PDF, trilha de auditoria e aceite digital, gerencie chamados com fotos, controle pendências e ofereça um Portal do Condômino 24h.</p>
+
+        <h2>Principais Recursos</h2>
+        <ul>
+          <li>Vistorias técnicas com checklist, registro fotográfico (Entrada vs. Saída) e laudo em PDF auditável.</li>
+          <li>Central de chamados de moradores com fotos, prazos e histórico de atendimento.</li>
+          <li>Portal do Condômino (CPF + senha) para documentos, comunicados, reservas de áreas comuns e aceite digital.</li>
+          <li>Painel multi-condomínios com importação em lote via Excel/CSV e QR Codes de acesso.</li>
+        </ul>
+
+        <h2>Planos e Assinaturas</h2>
+        <ul>
+          <li><strong>Essencial:</strong> R$ 97/mês (ou R$ 79/mês no anual) — até 2 condomínios e 150 unidades.</li>
+          <li><strong>Profissional:</strong> R$ 197/mês (ou R$ 159/mês no anual) — até 8 condomínios, 600 unidades e relatórios PDF.</li>
+          <li><strong>Administradora:</strong> R$ 347/mês (ou R$ 279/mês no anual) — condomínios e unidades ilimitados.</li>
+        </ul>
+
+        <h2>Perguntas Frequentes</h2>
+        <p><strong>Preciso instalar algum aplicativo?</strong> Não. O ProCondominios funciona direto no navegador do computador ou celular.</p>
+        <p><strong>Como funciona o laudo de vistoria em PDF?</strong> Ao finalizar a vistoria, o sistema gera um código verificador único, trilha de auditoria e permite aceite digital do síndico e do morador.</p>
+      </div>
+    </main>
+  </div>
   <div id="printDocumentRoot"></div>
 
   <script>
