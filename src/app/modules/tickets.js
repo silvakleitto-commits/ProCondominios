@@ -117,8 +117,7 @@ export function renderAdmChamados() {
 
           return `
             <div class="app-card clickable" onclick="openTicketModal('admin', '${t.id}')">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
-                <span style="font-size:12.5px;font-weight:700;color:#64748b;">${t.id}</span>
+              <div style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
                 <div style="display:flex;gap:6px;align-items:center;">
                   <span class="status-badge ${prioClass}">Prioridade: ${t.priority || 'Média'}</span>
                   <span class="status-badge ${statusClass}">${t.status === 'Concluído' ? '✓ Concluído' : t.status}</span>
@@ -152,7 +151,7 @@ export function openTicketPhotoZoomModal(side, ticketId, idx) {
   if (!p || !p.imageData) return;
 
   AppState.activeModal = {
-    title: `${t.id} — ${p.caption || 'Mídia anexada'}`,
+    title: p.caption || 'Mídia anexada',
     html: `
       <div style="text-align:center;margin-bottom:14px;">
         <img src="${p.imageData}" alt="${p.caption || 'Foto do chamado'}" style="max-width:100%;max-height:65vh;border-radius:12px;border:1px solid #e2e8f0;object-fit:contain;" />
@@ -173,7 +172,7 @@ export function openTicketModal(side, ticketId) {
   const prioClass = (prio === 'Urgente' || prio === 'Alta') ? 'overdue' : prio === 'Baixa' ? 'info' : 'open';
 
   AppState.activeModal = {
-    title: `${t.id} — ${t.title}`,
+    title: t.title,
     html: `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -275,7 +274,7 @@ export function classifyAndSetTicketDeadline(ticketId) {
 
   window.CondoData.saveDB(AppState.db);
   syncTicketRowCloud(t);
-  showToast(`Chamado ${t.id} classificado (${newPrio}) e em andamento!`);
+  showToast(`Chamado classificado (${newPrio}) e em andamento!`);
   openTicketModal('admin', t.id);
 }
 export function updateTicketStatus(ticketId, newStatus) {
@@ -310,7 +309,7 @@ export function updateTicketStatus(ticketId, newStatus) {
 
   window.CondoData.saveDB(AppState.db);
   closeModal();
-  showToast(`Chamado ${t.id} atualizado para "${newStatus}"!`);
+  showToast(`Chamado atualizado para "${newStatus}"!`);
 }
 export function snapshotAdminTicketDraft() {
   AppState.admDraftTicket = {
@@ -531,5 +530,5 @@ export function saveAdminNewTicket() {
   window.CondoData.saveDB(AppState.db);
   syncTicketRowCloud(newTicket);
   closeModal();
-  showToast(statusType === 'Conforme' ? `Registro ${id} salvo como Conforme!` : `Chamado ${id} e pendência registrados!`);
+  showToast(statusType === 'Conforme' ? 'Registro salvo como Conforme!' : 'Chamado e pendência registrados!');
 }

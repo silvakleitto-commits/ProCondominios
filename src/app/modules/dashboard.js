@@ -275,7 +275,7 @@ export function renderCondoDashboard(c) {
         ` : condoTickets.slice(0, 5).map(t => `
           <div class="clickable" onclick="openTicketModal('admin', '${t.id}')" style="padding:10px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;background:#f8fafc;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <strong style="font-size:13.5px;color:#0f172a;">${t.id} · ${t.title}</strong>
+              <strong style="font-size:13.5px;color:#0f172a;">${t.title}</strong>
               <span class="status-badge ${t.status === 'Concluído' ? 'paid' : t.status === 'Em andamento' ? 'open' : 'info'}">${t.status}</span>
             </div>
             <div style="font-size:12px;color:#64748b;margin-top:4px;">Unidade ${t.unit || '-'} · ${t.author || 'Morador'} · ${t.date}</div>

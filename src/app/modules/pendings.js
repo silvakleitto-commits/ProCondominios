@@ -38,6 +38,13 @@ export function resolvePendingFromInspectionModal(insId, pendId) {
   }
   openCompletedInspectionModal(insId);
 }
+function formatPendingOriginDisplay(origin) {
+  return String(origin || 'Manual')
+    .replace(/\s*\((?:vist|ins)-[^)]+\)/gi, '')
+    .replace(/\s*#?CH-[\w-]+/gi, '')
+    .trim() || 'Manual';
+}
+
 export function renderAdmPendencias() {
   const allByRole = filterByInspectorCondos(AppState.db.pendings);
   const condoNamesSet = new Set();
@@ -154,7 +161,7 @@ export function renderAdmPendencias() {
                       ${dlInfo.extendedText ? `<span style="background:#fffbeb;color:#b45309;padding:3px 8px;border-radius:6px;font-weight:700;">⏳ ${dlInfo.extendedText}</span>` : ''}
                     </div>
                   ` : ''}
-                  <p style="font-size:12px;color:#64748b;margin-top:8px;">🏢 ${p.condoName} · Origem: ${p.origin}</p>
+                  <p style="font-size:12px;color:#64748b;margin-top:8px;">🏢 ${p.condoName} · Origem: ${formatPendingOriginDisplay(p.origin)}</p>
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
                   <span class="status-badge ${badgeClass}">
@@ -407,7 +414,7 @@ export function openPendingDetailModal(pendId) {
     title: `Editar Pendência: ${p.title}`,
     html: `
       <div style="font-size:12px;color:#64748b;margin-bottom:12px;">
-        Origem: <strong>${p.origin || 'Manual'}</strong> · Registrada em <strong>${p.date || todayFormatted().slice(0, 5)}</strong>
+        Origem: <strong>${formatPendingOriginDisplay(p.origin)}</strong> · Registrada em <strong>${p.date || todayFormatted().slice(0, 5)}</strong>
         ${linkedTicket?.unit ? ` · Unidade: <strong>${linkedTicket.unit}</strong>` : ''}
       </div>
 

@@ -312,7 +312,7 @@ export async function submitNewResidentTicket(e) {
   AppState.draftPhotos = [];
   AppState.draftTicket = null;
   AppState.residentScreen = 'res-meus-chamados';
-  showToast(`Chamado ${newTicketId} enviado com sucesso!`);
+  showToast('Chamado enviado com sucesso!');
   renderAll();
 }
 export function renderResMeusChamados() {
@@ -368,8 +368,7 @@ export function renderResMeusChamados() {
 
           return `
             <div class="app-card clickable" onclick="openTicketModal('resident', '${t.id}')">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:12.5px;font-weight:700;color:#64748b;">${t.id}</span>
+              <div style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:6px;">
                 <span class="status-badge ${badgeClass}">${badgeIcon} ${t.status}</span>
               </div>
               <h4 style="font-size:15px;font-weight:700;color:#0f172a;">${t.title}</h4>

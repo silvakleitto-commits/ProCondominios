@@ -374,7 +374,6 @@ function buildAuditAndAcceptanceHtml(ins) {
       </h3>
       <div class="print-audit-meta">
         <div><strong>Código Verificador:</strong> ${escapeAttr(audit.verificationCode || 'Aguardando conclusão')}</div>
-        <div><strong>ID da Vistoria:</strong> ${escapeAttr(ins.id || '-')}</div>
         <div><strong>Vistoriador:</strong> ${escapeAttr(audit.inspectorName || ins.inspector || '-')}${audit.inspectorEmail ? ` (${escapeAttr(audit.inspectorEmail)})` : ''}</div>
         <div><strong>Conclusão:</strong> ${escapeAttr(audit.completedAtLocal || ins.date || '-')}${audit.completedAt ? ` · UTC ${escapeAttr(audit.completedAt)}` : ''}</div>
       </div>

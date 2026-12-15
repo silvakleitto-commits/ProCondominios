@@ -141,7 +141,7 @@ export function exportCondoFullReport(condoId) {
         <h4 style="font-size:14px;font-weight:800;margin:12px 0 6px;">🔧 Chamados (${tickets.length})</h4>
         ${tickets.length === 0 ? '<p style="color:#64748b;">Nenhum chamado registrado.</p>' : `
           <ul style="margin:0 0 12px 18px;padding:0;">
-            ${tickets.map(t => `<li><strong>${t.id} · ${t.title}</strong> (${t.status}) — Unidade ${t.unit || '-'} · ${t.date}</li>`).join('')}
+            ${tickets.map(t => `<li><strong>${t.title}</strong> (${t.status}) — Unidade ${t.unit || '-'} · ${t.date}</li>`).join('')}
           </ul>
         `}
 
@@ -213,7 +213,7 @@ export function downloadCondoReportXLSX(condoId) {
   ), 'Pendencias');
 
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(
-    tickets.map(t => ({ ID: t.id, Titulo: t.title, Unidade: t.unit, Morador: t.author, Status: t.status, Prioridade: t.priority, Data: t.date }))
+    tickets.map(t => ({ Titulo: t.title, Unidade: t.unit, Morador: t.author, Status: t.status, Prioridade: t.priority, Data: t.date }))
   ), 'Chamados');
 
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(
