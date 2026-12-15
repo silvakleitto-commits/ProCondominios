@@ -188,7 +188,7 @@ export function submitLandingChecklistLead(e) {
   AppState.activeModal = {
     title: 'Checklist Técnico de 15 Itens — Vistorias Condominiais',
     html: `
-      <p style="font-size:13px;color:#059669;font-weight:700;margin-bottom:10px;">
+      <p style="font-size:13px;color:#047857;font-weight:700;margin-bottom:10px;">
         ✓ Material liberado para ${name} (${email})
       </p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;max-height:300px;overflow-y:auto;font-size:12.5px;color:#1e293b;line-height:1.7;margin-bottom:14px;">
@@ -312,7 +312,7 @@ export function renderLandingTourMockup() {
           <div class="lp-mock-body">
             <div class="lp-mock-kpis">
               <div><small>Verificados</small><strong>4 / 5</strong></div>
-              <div><small>Conformidade</small><strong style="color:#10b981;">80%</strong></div>
+              <div><small>Conformidade</small><strong style="color:#047857;">80%</strong></div>
               <div><small>Pendências</small><strong style="color:#f59e0b;">1 gerada</strong></div>
             </div>
             <div class="lp-mock-progress-wrap">
@@ -430,6 +430,7 @@ export function renderLandingPage() {
         </div>
       </header>
 
+      <main>
       <!-- Hero Section -->
       <section class="lp-hero">
         <div class="lp-container lp-hero-grid">
@@ -469,7 +470,7 @@ export function renderLandingPage() {
               <div class="lp-laptop-screen">
                 <div class="lp-mock-kpis">
                   <div><small>Condomínios</small><strong>6 Ativos</strong></div>
-                  <div><small>Conformidade</small><strong style="color:#10b981;">94%</strong></div>
+                  <div><small>Conformidade</small><strong style="color:#047857;">94%</strong></div>
                   <div><small>Chamados</small><strong style="color:#3b82f6;">&lt; 24h</strong></div>
                 </div>
                 <div class="lp-mock-card" style="margin-top:10px;">
@@ -486,7 +487,7 @@ export function renderLandingPage() {
             <div class="lp-phone-mock">
               <div class="lp-phone-notch"></div>
               <div class="lp-phone-body">
-                <small style="color:#10b981;font-weight:700;">PORTAL DO MORADOR</small>
+                <small style="color:#047857;font-weight:700;">PORTAL DO MORADOR</small>
                 <strong>Olá, Condômino</strong>
                 <div class="lp-phone-btn">📁 Documentos Oficiais</div>
                 <div class="lp-phone-btn">🔧 Abrir Chamado com Foto</div>
@@ -666,25 +667,25 @@ export function renderLandingPage() {
             <div class="lp-calc-sliders">
               <div class="lp-calc-field">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                  <label class="form-label" style="margin:0;">Condomínios ativos</label>
+                  <label for="lpCalcCondos" class="form-label" style="margin:0;">Condomínios ativos</label>
                   <input type="number" id="lpCalcCondos" class="form-control lp-calc-num" min="1" max="200" value="${LandingState.calcCondos}" oninput="updateLandingCalculator('number')" />
                 </div>
-                <input type="range" id="lpCalcCondosRange" class="lp-range" min="1" max="30" value="${Math.min(30, LandingState.calcCondos)}" oninput="updateLandingCalculator('range')" />
+                <input type="range" id="lpCalcCondosRange" aria-label="Condomínios ativos (controle deslizante)" class="lp-range" min="1" max="30" value="${Math.min(30, LandingState.calcCondos)}" oninput="updateLandingCalculator('range')" />
               </div>
 
               <div class="lp-calc-field">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                  <label class="form-label" style="margin:0;">Total de unidades</label>
+                  <label for="lpCalcUnits" class="form-label" style="margin:0;">Total de unidades</label>
                   <input type="number" id="lpCalcUnits" class="form-control lp-calc-num" min="10" max="10000" value="${LandingState.calcUnits}" oninput="updateLandingCalculator('number')" />
                 </div>
-                <input type="range" id="lpCalcUnitsRange" class="lp-range" min="10" max="1500" step="10" value="${Math.min(1500, LandingState.calcUnits)}" oninput="updateLandingCalculator('range')" />
+                <input type="range" id="lpCalcUnitsRange" aria-label="Total de unidades (controle deslizante)" class="lp-range" min="10" max="1500" step="10" value="${Math.min(1500, LandingState.calcUnits)}" oninput="updateLandingCalculator('range')" />
               </div>
             </div>
 
             <div class="lp-calc-recommendation">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
                 <div>
-                  <small style="font-size:11.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">Plano recomendado</small>
+                  <small style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.4px;">Plano recomendado</small>
                   <div id="lpCalcPlanNameOut" style="font-size:20px;font-weight:800;color:#0f172a;margin-top:2px;">Plano ${calc.plan.name}</div>
                   <div id="lpCalcReasonOut" style="font-size:12.5px;color:#475569;margin-top:2px;">${calc.reason}</div>
                 </div>
@@ -695,8 +696,8 @@ export function renderLandingPage() {
 
               <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid #dbeafe;">
                 <div>
-                  <span id="lpCalcBaseOut" style="font-size:12.5px;color:#94a3b8;text-decoration:line-through;margin-right:8px;display:${calc.volumeDiscount > 0 ? 'inline' : 'none'};">De R$ ${calc.basePrice}/mês</span>
-                  <strong id="lpCalcPriceOut" style="font-size:24px;font-weight:800;color:#059669;">R$ ${calc.finalPrice}/mês</strong>
+                  <span id="lpCalcBaseOut" style="font-size:12.5px;color:#475569;text-decoration:line-through;margin-right:8px;display:${calc.volumeDiscount > 0 ? 'inline' : 'none'};">De R$ ${calc.basePrice}/mês</span>
+                  <strong id="lpCalcPriceOut" style="font-size:24px;font-weight:800;color:#047857;">R$ ${calc.finalPrice}/mês</strong>
                 </div>
                 <div id="lpCalcPerUnitOut" style="font-size:12.5px;font-weight:700;color:#1d4ed8;">${formatBRL(calc.perUnit)} / unidade</div>
               </div>
@@ -716,8 +717,8 @@ export function renderLandingPage() {
             </p>
 
             <form onsubmit="submitLandingChecklistLead(event)" style="display:flex;flex-direction:column;gap:10px;">
-              <input type="text" id="lpLeadName" class="form-control" placeholder="Seu nome" required />
-              <input type="email" id="lpLeadEmail" class="form-control" placeholder="Seu melhor e-mail" required />
+              <input type="text" id="lpLeadName" aria-label="Seu nome" class="form-control" placeholder="Seu nome" required />
+              <input type="email" id="lpLeadEmail" aria-label="Seu melhor e-mail" class="form-control" placeholder="Seu melhor e-mail" required />
               <button type="submit" class="lp-btn-emerald-lg" style="width:100%;">
                 📥 Liberar Checklist em PDF
               </button>
@@ -743,33 +744,33 @@ export function renderLandingPage() {
           <form class="lp-quote-form" onsubmit="submitLandingQuoteForm(event)">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
-                <label class="form-label">Seu Nome</label>
+                <label for="lpQuoteName" class="form-label">Seu Nome</label>
                 <input type="text" id="lpQuoteName" class="form-control" placeholder="Nome completo" required />
               </div>
               <div class="form-group">
-                <label class="form-label">WhatsApp</label>
+                <label for="lpQuotePhone" class="form-label">WhatsApp</label>
                 <input type="tel" id="lpQuotePhone" class="form-control" placeholder="(00) 00000-0000" required />
               </div>
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
-                <label class="form-label">Cidade / Bairro</label>
+                <label for="lpQuoteCity" class="form-label">Cidade / Bairro</label>
                 <input type="text" id="lpQuoteCity" class="form-control" placeholder="Ex: Santa Maria - RS" />
               </div>
               <div class="form-group">
-                <label class="form-label">Quantos condomínios administra?</label>
+                <label for="lpQuoteCondos" class="form-label">Quantos condomínios administra?</label>
                 <input type="number" id="lpQuoteCondos" class="form-control" placeholder="Ex: 4" />
               </div>
             </div>
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
               <div class="form-group">
-                <label class="form-label">Total de unidades</label>
+                <label for="lpQuoteUnits" class="form-label">Total de unidades</label>
                 <input type="number" id="lpQuoteUnits" class="form-control" placeholder="Ex: 240" />
               </div>
               <div class="form-group">
-                <label class="form-label">Principal desafio hoje</label>
+                <label for="lpQuoteChallenge" class="form-label">Principal desafio hoje</label>
                 <select id="lpQuoteChallenge" class="form-control">
                   <option value="Organizar vistorias e laudos">Organizar vistorias e laudos</option>
                   <option value="Centralizar chamados de moradores">Centralizar chamados de moradores</option>
@@ -786,6 +787,7 @@ export function renderLandingPage() {
           </form>
         </div>
       </section>
+      </main>
 
       <!-- Rodapé -->
       <footer class="lp-footer">
