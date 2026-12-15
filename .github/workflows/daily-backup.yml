@@ -1,0 +1,87 @@
+name: Daily Backup (Code + Supabase)
+
+on:
+  schedule:
+    # 21:00 America/Sao_Paulo (UTC-3) = 00:00 UTC
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install PostgreSQL client (pg_dump)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Prepare backup archive (Code + Supabase)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          BACKUP_DATE=$(TZ='America/Sao_Paulo' date +%Y-%m-%d)
+          WORK_DIR=$(mktemp -d)
+          DAY_DIR="$WORK_DIR/$BACKUP_DATE"
+          mkdir -p "$DAY_DIR"
+
+          # 1) Backup do código da branch main
+          git archive --format=tar.gz -o "$DAY_DIR/code-${BACKUP_DATE}.tar.gz" HEAD
+
+          # 2) Backup do banco Supabase (se SUPABASE_DB_URL estiver configurado nos Secrets)
+          if [ -n "$SUPABASE_DB_URL" ]; then
+            pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges | gzip > "$DAY_DIR/supabase-db-${BACKUP_DATE}.sql.gz"
+            if [ -n "$BACKUP_ENCRYPTION_KEY" ]; then
+              openssl enc -aes-256-cbc -pbkdf2 -salt \
+                -in "$DAY_DIR/supabase-db-${BACKUP_DATE}.sql.gz" \
+                -out "$DAY_DIR/supabase-db-${BACKUP_DATE}.sql.gz.enc" \
+                -pass env:BACKUP_ENCRYPTION_KEY
+              rm -f "$DAY_DIR/supabase-db-${BACKUP_DATE}.sql.gz"
+            fi
+          else
+            echo "AVISO: Secret SUPABASE_DB_URL não configurado. Backup salvo apenas com o código." > "$DAY_DIR/db-backup-skipped.txt"
+          fi
+
+          echo "BACKUP_DATE=$BACKUP_DATE" >> "$GITHUB_ENV"
+          echo "DAY_DIR=$DAY_DIR" >> "$GITHUB_ENV"
+
+      - name: Save to backups branch (10-day rolling retention)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin backups >/dev/null 2>&1; then
+            git fetch origin backups
+            git checkout -B backups origin/backups
+          else
+            git checkout --orphan backups
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          mkdir -p backups
+          rm -rf "backups/${BACKUP_DATE}"
+          cp -r "$DAY_DIR" "backups/${BACKUP_DATE}"
+
+          # Mantém apenas os 10 últimos dias (remove os mais antigos)
+          cd backups
+          ls -1d [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] 2>/dev/null | sort | head -n -10 | while read -r old_dir; do
+            echo "Removendo backup antigo: $old_dir"
+            rm -rf "$old_dir"
+          done
+          cd ..
+
+          git add -A backups/
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração para commitar."
+          else
+            git commit -m "backup: snapshot diário ${BACKUP_DATE} (retenção 10 dias)"
+            git push origin backups
+          fi

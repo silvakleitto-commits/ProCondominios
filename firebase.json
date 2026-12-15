@@ -5,7 +5,8 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**",
-      "supabase_schema.sql"
+      "supabase_schema.sql",
+      "backups/**"
     ],
     "headers": [
       {
