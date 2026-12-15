@@ -26,20 +26,23 @@ function startBackgroundRefresh() {
   }, 20000);
 }
 
-/** Idempotente: carrega libs do núcleo, registra o renderizador logado e o refresh periódico. */
+/** Idempotente: registra o renderizador logado imediatamente e carrega libs opcionais em paralelo. */
 export function activateCore() {
   if (!activation) {
-    activation = (async () => {
-      try {
-        await Promise.all([loadScript(VENDOR_URLS.xlsx), loadScript(VENDOR_URLS.qrcode)]);
-      } catch (e) {
-        console.warn('[ProCondominios] biblioteca opcional indisponível:', e);
+    registerShellRenderer(renderAppShell);
+    startBackgroundRefresh();
+    activation = Promise.all([
+      loadScript(VENDOR_URLS.xlsx),
+      loadScript(VENDOR_URLS.qrcode)
+    ]).then(() => {
+      if (!AppState.activeModal && ['adm-qrcodes', 'adm-condominos', 'adm-relatorio'].includes(AppState.adminScreen)) {
+        renderAll();
       }
-      registerShellRenderer(renderAppShell);
-      startBackgroundRefresh();
-    })();
+    }).catch(e => {
+      console.warn('[ProCondominios] biblioteca opcional indisponível:', e);
+    });
   }
-  return activation;
+  return Promise.resolve();
 }
 
 /** Inicialização quando o carregamento da página já encontra sessão (ou ?impersonate=). */
