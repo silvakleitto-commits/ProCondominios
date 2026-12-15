@@ -79,33 +79,7 @@
   }
   </script>
 
-  <!-- Evita flicker da landing para usuários já autenticados ou em modo espião -->
-  <script>
-    (function () {
-      try {
-        var params = new URLSearchParams(window.location.search || '');
-        if (params.get('impersonate')) {
-          document.documentElement.classList.add('has-session');
-          return;
-        }
-        try {
-          if (window.sessionStorage && window.sessionStorage.getItem('condogest_impersonate_id')) {
-            document.documentElement.classList.add('has-session');
-            return;
-          }
-        } catch (e) {}
-        var raw = window.localStorage ? window.localStorage.getItem('condogest_prod_db_v8') : null;
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          if (parsed && parsed.session && parsed.session.isLoggedIn) {
-            document.documentElement.classList.add('has-session');
-          }
-        }
-      } catch (e) {}
-    })();
-  </script>
   <style>
-    html.has-session .seo-ssr-fallback { display: none !important; }
     .seo-ssr-fallback {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background: #0f172a;
@@ -123,37 +97,39 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=77" />
+  <link rel="stylesheet" href="styles.css?v=78" />
 </head>
 <body>
 
   <!-- Container Principal do Sistema Web ProCondominios -->
   <div id="appRoot">
-    <main class="seo-ssr-fallback">
-      <div class="seo-ssr-wrap">
-        <h1>Gestão Condominial Transparente, Técnica e Sem Improvisos.</h1>
-        <p>O <strong>ProCondominios</strong> é a plataforma web completa para síndicos profissionais, administradoras e condomínios: execute vistorias prediais com laudo em PDF, trilha de auditoria e aceite digital, gerencie chamados com fotos, controle pendências e ofereça um Portal do Condômino 24h.</p>
+    <noscript>
+      <main class="seo-ssr-fallback">
+        <div class="seo-ssr-wrap">
+          <h1>Gestão Condominial Transparente, Técnica e Sem Improvisos.</h1>
+          <p>O <strong>ProCondominios</strong> é a plataforma web completa para síndicos profissionais, administradoras e condomínios: execute vistorias prediais com laudo em PDF, trilha de auditoria e aceite digital, gerencie chamados com fotos, controle pendências e ofereça um Portal do Condômino 24h.</p>
 
-        <h2>Principais Recursos</h2>
-        <ul>
-          <li>Vistorias técnicas com checklist, registro fotográfico (Entrada vs. Saída) e laudo em PDF auditável.</li>
-          <li>Central de chamados de moradores com fotos, prazos e histórico de atendimento.</li>
-          <li>Portal do Condômino (CPF + senha) para documentos, comunicados, reservas de áreas comuns e aceite digital.</li>
-          <li>Painel multi-condomínios com importação em lote via Excel/CSV e QR Codes de acesso.</li>
-        </ul>
+          <h2>Principais Recursos</h2>
+          <ul>
+            <li>Vistorias técnicas com checklist, registro fotográfico (Entrada vs. Saída) e laudo em PDF auditável.</li>
+            <li>Central de chamados de moradores com fotos, prazos e histórico de atendimento.</li>
+            <li>Portal do Condômino (CPF + senha) para documentos, comunicados, reservas de áreas comuns e aceite digital.</li>
+            <li>Painel multi-condomínios com importação em lote via Excel/CSV e QR Codes de acesso.</li>
+          </ul>
 
-        <h2>Planos e Assinaturas</h2>
-        <ul>
-          <li><strong>Essencial:</strong> R$ 97/mês (ou R$ 79/mês no anual) — até 2 condomínios e 150 unidades.</li>
-          <li><strong>Profissional:</strong> R$ 197/mês (ou R$ 159/mês no anual) — até 8 condomínios, 600 unidades e relatórios PDF.</li>
-          <li><strong>Administradora:</strong> R$ 347/mês (ou R$ 279/mês no anual) — condomínios e unidades ilimitados.</li>
-        </ul>
+          <h2>Planos e Assinaturas</h2>
+          <ul>
+            <li><strong>Essencial:</strong> R$ 97/mês (ou R$ 79/mês no anual) — até 2 condomínios e 150 unidades.</li>
+            <li><strong>Profissional:</strong> R$ 197/mês (ou R$ 159/mês no anual) — até 8 condomínios, 600 unidades e relatórios PDF.</li>
+            <li><strong>Administradora:</strong> R$ 347/mês (ou R$ 279/mês no anual) — condomínios e unidades ilimitados.</li>
+          </ul>
 
-        <h2>Perguntas Frequentes</h2>
-        <p><strong>Preciso instalar algum aplicativo?</strong> Não. O ProCondominios funciona direto no navegador do computador ou celular.</p>
-        <p><strong>Como funciona o laudo de vistoria em PDF?</strong> Ao finalizar a vistoria, o sistema gera um código verificador único, trilha de auditoria e permite aceite digital do síndico e do morador.</p>
-      </div>
-    </main>
+          <h2>Perguntas Frequentes</h2>
+          <p><strong>Preciso instalar algum aplicativo?</strong> Não. O ProCondominios funciona direto no navegador do computador ou celular.</p>
+          <p><strong>Como funciona o laudo de vistoria em PDF?</strong> Ao finalizar a vistoria, o sistema gera um código verificador único, trilha de auditoria e permite aceite digital do síndico e do morador.</p>
+        </div>
+      </main>
+    </noscript>
   </div>
   <div id="printDocumentRoot"></div>
 
