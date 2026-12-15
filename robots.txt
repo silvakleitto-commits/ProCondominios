@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /gerenciamentoclientes/
+
+Sitemap: https://procondominios.com.br/sitemap.xml
