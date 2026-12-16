@@ -356,12 +356,12 @@ export function renderAdmAgenda() {
             <div class="app-card clickable" onclick="openInspectionScreen('${ins.id}')">
               <div class="timeline-item">
                 <div class="timeline-hour">${ins.time}</div>
-                <div style="flex:1;">
+                <div style="flex:1;min-width:190px;">
                   <h4 style="font-size:15px;font-weight:700;color:#0f172a;">${ins.condoName}</h4>
                   <p style="font-size:12.5px;color:#64748b;">${ins.type} · Data: ${ins.date}</p>
                   <p style="font-size:12px;color:#475569;margin-top:2px;">Responsável: ${ins.inspector} · ${completed ? 'Clique para visualizar resumo e fotos' : 'Clique para executar'}</p>
                 </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto;max-width:100%;">
                   <span class="status-badge ${ins.status === 'Concluída' ? 'paid' : completed ? 'info' : 'open'}">${ins.status}</span>
                   <button
                     type="button"
@@ -531,10 +531,10 @@ export function renderAdmVistoria() {
         </div>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn-primary-blue" style="flex:1;" onclick="startImmediateInspection()">
+          <button type="button" class="btn-primary-blue" style="flex:1 1 210px;" onclick="startImmediateInspection()">
             ▶️ Iniciar Vistoria Agora
           </button>
-          <button type="button" class="btn-outline-sm" onclick="navigateAdmin('adm-relatorio')">
+          <button type="button" class="btn-outline-sm" style="flex:1 1 160px;justify-content:center;" onclick="navigateAdmin('adm-relatorio')">
             📑 Ver Concluídas / PDF
           </button>
         </div>
