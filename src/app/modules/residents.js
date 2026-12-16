@@ -309,7 +309,7 @@ export function renderAdmCondominosImport() {
         <div>
           <h4 style="font-size:16px;font-weight:800;color:#0f172a;">Importar Moradores em Lote</h4>
           <p style="font-size:13px;color:#475569;margin-top:3px;">
-            Envie uma planilha <strong>Excel (.xlsx / .xls)</strong>, <strong>CSV</strong> ou <strong>TXT</strong> com Nome e CPF (Unidade é opcional).
+            Envie uma planilha <strong>Excel (.xlsx / .xls)</strong>, <strong>CSV</strong> ou <strong>TXT</strong> com Nome e CPF (Unidade e Proprietário são opcionais — use Sim/Não).
           </p>
         </div>
         <button class="btn-outline-sm" onclick="downloadResidentsTemplateCSV()">📊 Baixar Modelo (.xlsx)</button>
@@ -382,6 +382,7 @@ export function renderAdmCondominosImport() {
                 <th style="padding:10px 8px;">Nome</th>
                 <th style="padding:10px 8px;">CPF</th>
                 <th style="padding:10px 8px;">Unidade</th>
+                <th style="padding:10px 8px;">Vínculo</th>
                 <th style="padding:10px 8px;">Senha Inicial</th>
                 <th style="padding:10px 8px;">Status</th>
               </tr>
@@ -392,6 +393,9 @@ export function renderAdmCondominosImport() {
                   <td style="padding:10px 8px;font-weight:600;color:#0f172a;">${r.fullName || '—'}</td>
                   <td style="padding:10px 8px;font-family:monospace;">${r.cpf || r.rawCpf || '—'}</td>
                   <td style="padding:10px 8px;">${r.unit || 'A definir'}</td>
+                  <td style="padding:10px 8px;">
+                    <span class="status-badge ${r.isOwner ? 'open' : 'info'}">${r.isOwner ? '🏠 Proprietário' : '🔑 Inquilino'}</span>
+                  </td>
                   <td style="padding:10px 8px;font-family:monospace;color:#64748b;">${r.valid ? r.password : '—'}</td>
                   <td style="padding:10px 8px;">
                     <span class="status-badge ${r.valid ? 'paid' : 'overdue'}">
@@ -431,7 +435,8 @@ export function parseResidentRowsMatrix(matrix) {
   let nameIdx = 0;
   let cpfIdx = 1;
   let unitIdx = 2;
-  let emailIdx = 3;
+  let ownerIdx = 3;
+  let emailIdx = 4;
   let startRow = 0;
 
   if (hasHeader) {
@@ -439,12 +444,22 @@ export function parseResidentRowsMatrix(matrix) {
     const foundName = firstRowNorm.findIndex(h => h.includes('nome') || h.includes('morador'));
     const foundCpf = firstRowNorm.findIndex(h => h.includes('cpf'));
     const foundUnit = firstRowNorm.findIndex(h => h.includes('unidade') || h.includes('apto') || h.includes('apartamento') || h.includes('bloco'));
+    const foundOwner = firstRowNorm.findIndex(h => h.includes('proprietario') || h.includes('dono') || h.includes('vinculo'));
     const foundEmail = firstRowNorm.findIndex(h => h.includes('email') || h.includes('e-mail'));
     if (foundName !== -1) nameIdx = foundName;
     if (foundCpf !== -1) cpfIdx = foundCpf;
     unitIdx = foundUnit;
+    ownerIdx = foundOwner;
     emailIdx = foundEmail;
   }
+
+  const parseOwnerFlag = val => {
+    const norm = normalizeHeaderKey(val);
+    if (!norm) return Boolean(AppState.importIsOwner);
+    if (['sim', 's', 'yes', 'y', '1', 'true', 'verdadeiro', 'proprietario', 'dono', 'x'].includes(norm)) return true;
+    if (['nao', 'n', 'no', '0', 'false', 'falso', 'inquilino', 'locatario'].includes(norm)) return false;
+    return Boolean(AppState.importIsOwner);
+  };
 
   const existingCpfs = new Set((AppState.db.residents || []).map(r => String(r.cpf || '').replace(/\D/g, '')));
   const batchCpfs = new Set();
@@ -456,6 +471,8 @@ export function parseResidentRowsMatrix(matrix) {
     const rawCpf = String(row[cpfIdx] ?? '').trim();
     const cpfDigits = rawCpf.replace(/\D/g, '');
     const unit = unitIdx >= 0 ? String(row[unitIdx] ?? '').trim() : '';
+    const ownerRaw = ownerIdx >= 0 ? String(row[ownerIdx] ?? '').trim() : '';
+    const isOwner = ownerRaw && !ownerRaw.includes('@') ? parseOwnerFlag(ownerRaw) : Boolean(AppState.importIsOwner);
     const email = emailIdx >= 0 ? String(row[emailIdx] ?? '').trim() : '';
 
     if (!fullName && !rawCpf) continue;
@@ -479,6 +496,7 @@ export function parseResidentRowsMatrix(matrix) {
       cpf: cpfDigits.length === 11 ? formatCPFFromDigits(cpfDigits) : rawCpf,
       cpfDigits,
       unit: unit || 'A definir',
+      isOwner,
       email,
       password: cpfDigits.length >= 6 ? cpfDigits.slice(0, 6) : '',
       valid: !error,
@@ -551,12 +569,12 @@ export function clearResidentsImportPreview() {
 export function downloadResidentsTemplateCSV() {
   if (typeof window !== 'undefined' && window.XLSX) {
     const rows = [
-      ['Nome', 'CPF', 'Unidade'],
-      ['Maria da Silva', '123.456.789-00', 'Apto 101 - Bloco A'],
-      ['João Souza', '987.654.321-00', 'Apto 102 - Bloco A']
+      ['Nome', 'CPF', 'Unidade', 'Proprietario'],
+      ['Maria da Silva', '123.456.789-00', 'Apto 101 - Bloco A', 'Sim'],
+      ['João Souza', '987.654.321-00', 'Apto 102 - Bloco A', 'Não']
     ];
     const ws = window.XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 22 }];
+    ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 22 }, { wch: 14 }];
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, 'Moradores');
     window.XLSX.writeFile(wb, 'modelo_condominos.xlsx');
@@ -564,7 +582,7 @@ export function downloadResidentsTemplateCSV() {
     return;
   }
 
-  const csv = '\uFEFFNome;CPF;Unidade\nMaria da Silva;123.456.789-00;Apto 101 - Bloco A\nJoão Souza;987.654.321-00;Apto 102 - Bloco A\n';
+  const csv = '\uFEFFNome;CPF;Unidade;Proprietario\nMaria da Silva;123.456.789-00;Apto 101 - Bloco A;Sim\nJoão Souza;987.654.321-00;Apto 102 - Bloco A;Não\n';
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
