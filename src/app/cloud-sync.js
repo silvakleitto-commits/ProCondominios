@@ -74,6 +74,15 @@ export function syncAdminRow(table, row) {
     showToast('Modo Espião (somente leitura): alterações não são gravadas na conta do gestor.');
     return Promise.resolve({ ok: false, error: 'Modo Espião (somente leitura).' });
   }
+  const teamAuth = AppState.db.session?.teamAdminAuth;
+  if (teamAuth?.cpf && teamAuth?.password && window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
+    return window.CondoCloud.teamAdminUpsertRowCloud({
+      cpf: teamAuth.cpf,
+      password: teamAuth.password,
+      table,
+      row
+    });
+  }
   const syndicId = AppState.db.currentUser.admin?.id;
   if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) {
     return Promise.resolve({ ok: true, localOnly: true });
@@ -85,9 +94,47 @@ export function syncDeleteAdminRow(table, id) {
     showToast('Modo Espião (somente leitura): exclusões não são gravadas na conta do gestor.');
     return;
   }
+  const teamAuth = AppState.db.session?.teamAdminAuth;
+  if (teamAuth?.cpf && teamAuth?.password && window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
+    window.CondoCloud.teamAdminDeleteRowCloud({
+      cpf: teamAuth.cpf,
+      password: teamAuth.password,
+      table,
+      id
+    });
+    return;
+  }
   const syndicId = AppState.db.currentUser.admin?.id;
   if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return;
   window.CondoCloud.deleteRowCloud(table, id);
+}
+export async function syncCreateResident(payload) {
+  if (!window.CondoCloud || !window.CondoCloud.isCloudEnabled() || !AppState.db.currentUser.admin?.id) {
+    return { ok: true, localOnly: true };
+  }
+  const teamAuth = AppState.db.session?.teamAdminAuth;
+  if (teamAuth?.cpf && teamAuth?.password) {
+    return window.CondoCloud.teamAdminCreateResidentCloud({
+      authCpf: teamAuth.cpf,
+      authPassword: teamAuth.password,
+      ...payload
+    });
+  }
+  return window.CondoCloud.createResidentCloud(payload);
+}
+export async function syncDeleteResident(residentId) {
+  if (!window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return;
+  const teamAuth = AppState.db.session?.teamAdminAuth;
+  if (teamAuth?.cpf && teamAuth?.password) {
+    await window.CondoCloud.teamAdminDeleteRowCloud({
+      cpf: teamAuth.cpf,
+      password: teamAuth.password,
+      table: 'residents',
+      id: residentId
+    });
+    return;
+  }
+  await window.CondoCloud.deleteResidentCloud(residentId);
 }
 export async function startSpyMode(managerId) {
   if (!managerId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) return false;
@@ -162,6 +209,66 @@ export async function refreshAdminWorkspaceCloud(skipRenderIfModal = false) {
       AppState.db.spaces = ws.spaces || [];
       AppState.db.notices = ws.notices || [];
       if (!(skipRenderIfModal && AppState.activeModal)) renderAll();
+    }
+    return;
+  }
+
+  const teamAuth = AppState.db.session?.teamAdminAuth;
+  if (
+    window.CondoCloud &&
+    window.CondoCloud.isCloudEnabled() &&
+    AppState.db.session?.isLoggedIn &&
+    AppState.db.session?.activeRole === 'admin' &&
+    teamAuth?.cpf &&
+    teamAuth?.password
+  ) {
+    const res = await window.CondoCloud.loginResidentCloud({
+      cpf: teamAuth.cpf,
+      password: teamAuth.password
+    });
+    if (!res || !res.ok || !res.resident) {
+      if (res?.suspended) {
+        showToast(res.error || 'Acesso suspenso.');
+        logoutSession();
+      }
+      return;
+    }
+    let meta = {};
+    try { meta = JSON.parse(String(res.resident.unit || '').slice('__VISTORIADOR__:'.length)); } catch (e) {}
+    if (meta.active === false || meta.role !== 'admin') {
+      showToast('Seu acesso de Administrador foi desativado pelo Gestor.');
+      logoutSession();
+      return;
+    }
+    const mapped = window.CondoCloud.mapSyndicWorkspaceRows({
+      condos: [],
+      residents: res.residents || [],
+      boletos: [],
+      tickets: [],
+      inspections: [],
+      pendings: [],
+      documents: [],
+      spaces: [],
+      notices: []
+    });
+    AppState.db.condos = res.condos || [];
+    AppState.db.residents = mapped.residents || [];
+    AppState.db.teamMembers = mapped.teamMembers || [];
+    AppState.db.boletos = res.boletos || [];
+    AppState.db.tickets = res.tickets || [];
+    AppState.db.inspections = res.inspections || [];
+    AppState.db.pendings = res.pendings || [];
+    AppState.db.documents = res.documents || [];
+    AppState.db.spaces = res.spaces || [];
+    AppState.db.notices = res.notices || [];
+    if (res.syndicProfile && AppState.db.currentUser.admin) {
+      AppState.db.currentUser.admin.planId = res.syndicProfile.planId || AppState.db.currentUser.admin.planId;
+      AppState.db.currentUser.admin.maxCondominios = res.syndicProfile.maxCondominios ?? null;
+      AppState.db.currentUser.admin.maxUnidades = res.syndicProfile.maxUnidades ?? null;
+    }
+    window.CondoData.saveDB(AppState.db);
+    if (!(skipRenderIfModal && AppState.activeModal)) {
+      renderAll();
     }
     return;
   }

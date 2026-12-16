@@ -132,6 +132,94 @@ export async function handleSyndicSignupSubmit(e) {
   showToast('Conta de Síndico criada (modo local)!');
   renderAll();
 }
+function applyTeamMemberLoginCloud(cloudRes, cleanCpf, formattedCpf, password) {
+  let meta = {};
+  try { meta = JSON.parse(String(cloudRes.resident.unit).slice('__VISTORIADOR__:'.length)); } catch (e) {}
+  if (meta.active === false) {
+    showToast('Seu acesso foi desativado pelo Gestor.');
+    renderAll();
+    return;
+  }
+
+  const isAdminDelegate = meta.role === 'admin';
+  AppState.db.condos = cloudRes.condos || [];
+  AppState.db.tickets = cloudRes.tickets || [];
+  AppState.db.inspections = cloudRes.inspections || [];
+  AppState.db.pendings = cloudRes.pendings || [];
+  AppState.db.documents = cloudRes.documents || [];
+  AppState.db.spaces = cloudRes.spaces || [];
+  AppState.db.notices = cloudRes.notices || [];
+
+  if (isAdminDelegate) {
+    const mapped = window.CondoCloud.mapSyndicWorkspaceRows({
+      condos: [],
+      residents: cloudRes.residents || [],
+      boletos: [],
+      tickets: [],
+      inspections: [],
+      pendings: [],
+      documents: [],
+      spaces: [],
+      notices: []
+    });
+    AppState.db.residents = mapped.residents || [];
+    AppState.db.teamMembers = mapped.teamMembers || [];
+    AppState.db.boletos = cloudRes.boletos || [];
+    const sp = cloudRes.syndicProfile || {};
+    const fullName = cloudRes.resident.fullName || 'Administrador';
+    AppState.db.currentUser.admin = {
+      id: cloudRes.resident.syndic_id || cloudRes.resident.id,
+      delegateId: cloudRes.resident.id,
+      name: fullName.split(' ')[0],
+      fullName,
+      cpf: cleanCpf,
+      role: 'Administrador',
+      isInspector: false,
+      isAdminDelegate: true,
+      planId: sp.planId || 'essencial',
+      maxCondominios: sp.maxCondominios ?? null,
+      maxUnidades: sp.maxUnidades ?? null,
+      monthlyFee: Number(sp.monthlyFee || 97),
+      dueDate: sp.dueDate || '',
+      billingStatus: sp.billingStatus || 'Em dia',
+      paymentLink: sp.paymentLink || '',
+      dateLabel: getTodayLabel()
+    };
+    AppState.db.session.teamAdminAuth = { cpf: formattedCpf, password };
+    AppState.adminScreen = 'adm-dashboard';
+  } else {
+    const fullName = cloudRes.resident.fullName || 'Vistoriador';
+    AppState.db.currentUser.admin = {
+      id: cloudRes.resident.id,
+      name: fullName.split(' ')[0],
+      fullName,
+      cpf: cleanCpf,
+      role: 'Vistoriador',
+      isInspector: true,
+      allowedCondos: Array.isArray(meta.condos) ? meta.condos : ['Todos'],
+      permissions: meta.permissions || {
+        dashboard: true,
+        agenda: true,
+        vistoria: true,
+        pendencias: true,
+        chamados: true,
+        relatorio: true
+      },
+      dateLabel: getTodayLabel()
+    };
+    AppState.db.session.teamAdminAuth = null;
+    AppState.adminScreen = getFirstAllowedAdminScreen();
+  }
+
+  AppState.db.session.isLoggedIn = true;
+  AppState.db.session.activeRole = 'admin';
+  AppState.db.session.residentAuth = null;
+  AppState.viewMode = 'admin';
+  window.CondoData.saveDB(AppState.db);
+  showToast(`Bem-vindo, ${AppState.db.currentUser.admin.name}!`);
+  renderAll();
+}
+
 export async function handleUnifiedLoginSubmit(e) {
   e.preventDefault();
   const role = AppState.db.session.loginChoiceRole || 'resident';
@@ -157,50 +245,7 @@ export async function handleUnifiedLoginSubmit(e) {
       AppState.authLoading = false;
 
       if (cloudRes.ok && cloudRes.resident && String(cloudRes.resident.unit || '').startsWith('__VISTORIADOR__:')) {
-        let meta = {};
-        try { meta = JSON.parse(String(cloudRes.resident.unit).slice('__VISTORIADOR__:'.length)); } catch (e) {}
-        if (meta.active === false) {
-          showToast('Seu acesso foi desativado pelo Gestor.');
-          renderAll();
-          return;
-        }
-
-        AppState.db.condos = cloudRes.condos || [];
-        AppState.db.tickets = cloudRes.tickets || [];
-        AppState.db.inspections = cloudRes.inspections || [];
-        AppState.db.pendings = cloudRes.pendings || [];
-        AppState.db.documents = cloudRes.documents || [];
-        AppState.db.spaces = cloudRes.spaces || [];
-        AppState.db.notices = cloudRes.notices || [];
-
-        const fullName = cloudRes.resident.fullName || 'Vistoriador';
-        AppState.db.currentUser.admin = {
-          id: cloudRes.resident.id,
-          name: fullName.split(' ')[0],
-          fullName,
-          cpf: cleanCpf,
-          role: 'Vistoriador',
-          isInspector: true,
-          allowedCondos: Array.isArray(meta.condos) ? meta.condos : ['Todos'],
-          permissions: meta.permissions || {
-            dashboard: true,
-            agenda: true,
-            vistoria: true,
-            pendencias: true,
-            chamados: true,
-            relatorio: true
-          },
-          dateLabel: getTodayLabel()
-        };
-        AppState.db.session.isLoggedIn = true;
-        AppState.db.session.activeRole = 'admin';
-        AppState.db.session.residentAuth = null;
-        AppState.viewMode = 'admin';
-        AppState.adminScreen = getFirstAllowedAdminScreen();
-        window.CondoData.saveDB(AppState.db);
-
-        showToast(`Bem-vindo, ${AppState.db.currentUser.admin.name}!`);
-        renderAll();
+        applyTeamMemberLoginCloud(cloudRes, cleanCpf, formattedCpf, password);
         return;
       }
     }
@@ -209,7 +254,7 @@ export async function handleUnifiedLoginSubmit(e) {
       String(m.cpf || '').replace(/\D/g, '') === cleanCpf && String(m.password || '').trim() === password
     );
     if (!member) {
-      showToast('CPF ou senha do vistoriador incorretos.');
+      showToast('CPF ou senha incorretos.');
       renderAll();
       return;
     }
@@ -219,7 +264,18 @@ export async function handleUnifiedLoginSubmit(e) {
       return;
     }
 
-    AppState.db.currentUser.admin = {
+    const isAdminDelegate = member.teamRole === 'admin';
+    AppState.db.currentUser.admin = isAdminDelegate ? {
+      id: AppState.db.currentUser.admin?.id || 'syn-local',
+      delegateId: member.id,
+      name: (member.name || 'Administrador').split(' ')[0],
+      fullName: member.name || 'Administrador',
+      cpf: member.cpf || cleanCpf,
+      role: 'Administrador',
+      isInspector: false,
+      isAdminDelegate: true,
+      dateLabel: getTodayLabel()
+    } : {
       id: member.id,
       name: (member.name || 'Vistoriador').split(' ')[0],
       fullName: member.name || 'Vistoriador',
@@ -240,8 +296,9 @@ export async function handleUnifiedLoginSubmit(e) {
     AppState.db.session.isLoggedIn = true;
     AppState.db.session.activeRole = 'admin';
     AppState.db.session.residentAuth = null;
+    AppState.db.session.teamAdminAuth = null;
     AppState.viewMode = 'admin';
-    AppState.adminScreen = getFirstAllowedAdminScreen();
+    AppState.adminScreen = isAdminDelegate ? 'adm-dashboard' : getFirstAllowedAdminScreen();
     window.CondoData.saveDB(AppState.db);
 
     showToast(`Bem-vindo, ${AppState.db.currentUser.admin.name}!`);
@@ -377,40 +434,8 @@ export async function handleUnifiedLoginSubmit(e) {
     }
 
     if (String(res.resident?.unit || '').startsWith('__VISTORIADOR__:')) {
-      let meta = {};
-      try { meta = JSON.parse(String(res.resident.unit).slice('__VISTORIADOR__:'.length)); } catch (e) {}
-      if (meta.active === false) {
-        showToast('Seu acesso foi desativado pelo Gestor.');
-        renderAll();
-        return;
-      }
-      AppState.db.condos = res.condos || [];
-      AppState.db.tickets = res.tickets || [];
-      AppState.db.inspections = res.inspections || [];
-      AppState.db.pendings = res.pendings || [];
-      AppState.db.documents = res.documents || [];
-      AppState.db.spaces = res.spaces || [];
-      AppState.db.notices = res.notices || [];
-      const fullName = res.resident.fullName || 'Vistoriador';
-      AppState.db.currentUser.admin = {
-        id: res.resident.id,
-        name: fullName.split(' ')[0],
-        fullName,
-        cpf: cpf.replace(/\D/g, ''),
-        role: 'Vistoriador',
-        isInspector: true,
-        allowedCondos: Array.isArray(meta.condos) ? meta.condos : ['Todos'],
-        permissions: meta.permissions || { dashboard: true, agenda: true, vistoria: true, pendencias: true, chamados: true, relatorio: true },
-        dateLabel: getTodayLabel()
-      };
-      AppState.db.session.isLoggedIn = true;
-      AppState.db.session.activeRole = 'admin';
-      AppState.db.session.residentAuth = null;
-      AppState.viewMode = 'admin';
-      AppState.adminScreen = getFirstAllowedAdminScreen();
-      window.CondoData.saveDB(AppState.db);
-      showToast(`Bem-vindo, ${AppState.db.currentUser.admin.name}!`);
-      renderAll();
+      const cDigits = cpf.replace(/\D/g, '');
+      applyTeamMemberLoginCloud(res, cDigits, formatCPFFromDigits(cDigits), password);
       return;
     }
 
@@ -482,6 +507,7 @@ export function logoutSession() {
   AppState.db.session.isLoggedIn = false;
   AppState.db.session.activeRole = null;
   AppState.db.session.residentAuth = null;
+  AppState.db.session.teamAdminAuth = null;
   AppState.draftTicket = null;
   AppState.draftPhotos = [];
   AppState.activeModal = null;
@@ -607,8 +633,8 @@ export function renderWebLoginPage() {
             </div>
 
             <div class="role-choice-card admin ${isInsp ? 'selected' : ''}" onclick="selectLoginRole('inspector')">
-              <div class="role-emoji">📋</div>
-              <div class="role-title">Sou Vistoriador</div>
+              <div class="role-emoji">🛡️</div>
+              <div class="role-title">Vistoriador / Admin</div>
               <div class="role-sub">Equipe</div>
             </div>
 

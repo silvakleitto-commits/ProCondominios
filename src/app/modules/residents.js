@@ -1,3 +1,4 @@
+import { syncCreateResident, syncDeleteResident } from '../cloud-sync.js';
 import { formatPlanLimitError, getAdminPlanLimits } from './billing.js';
 import { openNewCondoModal } from './condos.js';
 import { closeModal, renderAll } from '../render.js';
@@ -589,7 +590,7 @@ export async function executeResidentsBatchImport() {
 
     const newId = `res-${Date.now()}-${i}`;
     if (cloudOn) {
-      const cloudRes = await window.CondoCloud.createResidentCloud({
+      const cloudRes = await syncCreateResident({
         id: newId,
         condoId: condo.id,
         condoName: condo.name,
@@ -712,7 +713,7 @@ export async function saveNewResident() {
 
   const newId = 'res-' + Date.now();
   if (window.CondoCloud && window.CondoCloud.isCloudEnabled() && AppState.db.currentUser.admin?.id) {
-    const cloudRes = await window.CondoCloud.createResidentCloud({
+    const cloudRes = await syncCreateResident({
       id: newId,
       condoId: condo.id,
       condoName: condo.name,
@@ -766,7 +767,7 @@ export function deleteResident(resId) {
   AppState.db.residents = (AppState.db.residents || []).filter(r => r.id !== resId);
   window.CondoData.saveDB(AppState.db);
   if (window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
-    window.CondoCloud.deleteResidentCloud(resId);
+    syncDeleteResident(resId);
   }
   closeModal();
   showToast('Morador removido.');

@@ -354,7 +354,8 @@ function mapSyndicWorkspaceRows({ condos, residents, boletos, tickets, inspectio
         name: r.full_name,
         cpf: cleanCpf,
         password: meta.password || cleanCpf.slice(0, 6),
-        role: 'Vistoriador',
+        teamRole: meta.role === 'admin' ? 'admin' : 'inspector',
+        role: meta.role === 'admin' ? 'Administrador' : 'Vistoriador',
         active: meta.active !== false,
         condos: Array.isArray(meta.condos) ? meta.condos : ['Todos'],
         permissions: meta.permissions || { dashboard: true, agenda: true, vistoria: true, pendencias: true, chamados: true, relatorio: true },
@@ -586,6 +587,53 @@ async function acceptInspectionResidentCloud({ cpf, password, inspectionId, full
   return data;
 }
 
+async function teamAdminUpsertRowCloud({ cpf, password, table, row }) {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+  const { data, error } = await sb.rpc('team_admin_upsert_row', {
+    p_cpf: cpf,
+    p_password: password,
+    p_table: table,
+    p_row: row
+  });
+  if (error) return { ok: false, error: error.message };
+  if (data && data.ok === false) return { ok: false, error: data.error || 'Falha ao salvar.' };
+  return { ok: true };
+}
+
+async function teamAdminDeleteRowCloud({ cpf, password, table, id }) {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false };
+  const { data, error } = await sb.rpc('team_admin_delete_row', {
+    p_cpf: cpf,
+    p_password: password,
+    p_table: table,
+    p_id: id
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: Boolean(data?.ok) };
+}
+
+async function teamAdminCreateResidentCloud({ authCpf, authPassword, id, condoId, condoName, fullName, cpf, email, unit, password }) {
+  const sb = getSupabaseClient();
+  if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+  const { data, error } = await sb.rpc('team_admin_create_resident', {
+    p_cpf: authCpf,
+    p_password: authPassword,
+    p_id: id,
+    p_condo_id: condoId,
+    p_condo_name: condoName,
+    p_full_name: fullName,
+    p_res_cpf: cpf,
+    p_email: email || '',
+    p_unit: unit,
+    p_res_password: password
+  });
+  if (error) return { ok: false, error: error.message };
+  if (data && data.ok === false) return { ok: false, error: data.error || 'Falha ao cadastrar morador.' };
+  return { ok: true, data };
+}
+
 async function logoutCloud() {
   const sb = getSupabaseClient();
   if (!sb) return;
@@ -615,5 +663,9 @@ window.CondoCloud = {
   deleteRowCloud,
   uploadPhotoCloud,
   acceptInspectionResidentCloud,
+  teamAdminUpsertRowCloud,
+  teamAdminDeleteRowCloud,
+  teamAdminCreateResidentCloud,
+  mapSyndicWorkspaceRows,
   logoutCloud
 };
