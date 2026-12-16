@@ -312,7 +312,7 @@ export function renderAdmCondominosImport() {
             Envie uma planilha <strong>Excel (.xlsx / .xls)</strong>, <strong>CSV</strong> ou <strong>TXT</strong> com Nome e CPF (Unidade é opcional).
           </p>
         </div>
-        <button class="btn-outline-sm" onclick="downloadResidentsTemplateCSV()">📄 Baixar Modelo (.csv)</button>
+        <button class="btn-outline-sm" onclick="downloadResidentsTemplateCSV()">📊 Baixar Modelo (.xlsx)</button>
       </div>
 
       <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:12.5px;color:#1e40af;">
