@@ -283,6 +283,17 @@ export async function refreshAdminWorkspaceCloud(skipRenderIfModal = false) {
   ) {
     const workspace = await window.CondoCloud.fetchSyndicWorkspaceCloud(AppState.db.currentUser.admin.id);
     if (workspace) {
+      const incomingEmpty = (workspace.condos?.length || 0) === 0
+        && (workspace.residents?.length || 0) === 0
+        && (workspace.tickets?.length || 0) === 0
+        && (workspace.inspections?.length || 0) === 0;
+      const localHasData = (AppState.db.condos?.length || 0) > 0
+        || (AppState.db.residents?.length || 0) > 0
+        || (AppState.db.tickets?.length || 0) > 0
+        || (AppState.db.inspections?.length || 0) > 0;
+      if (incomingEmpty && localHasData && !workspace.profileStatus) {
+        return;
+      }
       AppState.db.condos = workspace.condos;
       AppState.db.residents = workspace.residents;
       AppState.db.teamMembers = workspace.teamMembers || [];

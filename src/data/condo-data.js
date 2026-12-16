@@ -6,6 +6,7 @@ import { getCloudConfig, saveCloudConfig, getSupabaseClient, isCloudEnabled } fr
  */
 
 const STORAGE_KEY = 'condogest_prod_db_v8';
+const BACKUP_STORAGE_KEY = 'condogest_prod_backup_v8';
 const LEGACY_STORAGE_KEYS = [
   'condogest_prod_db_v7',
   'condogest_prod_db_v6',
@@ -93,16 +94,45 @@ function normalizeDB(parsed) {
   };
 }
 
+function hasNonEmptyWorkspaceData(db) {
+  if (!db) return false;
+  return ['condos', 'residents', 'teamMembers', 'tickets', 'inspections', 'pendings', 'documents', 'spaces', 'notices']
+    .some(k => Array.isArray(db[k]) && db[k].length > 0);
+}
+
 export function loadDB() {
-  clearLegacyStorage();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const fresh = createFreshDB();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-      return fresh;
+    if (raw) {
+      const parsed = normalizeDB(JSON.parse(raw));
+      if (hasNonEmptyWorkspaceData(parsed)) return parsed;
+      // Se o registro principal estiver vazio, tenta restaurar dados de backup/legado preservando a sessão
+      for (const key of [BACKUP_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) {
+        const bRaw = localStorage.getItem(key);
+        if (!bRaw) continue;
+        try {
+          const bParsed = normalizeDB(JSON.parse(bRaw));
+          if (hasNonEmptyWorkspaceData(bParsed)) {
+            bParsed.session = parsed.session;
+            bParsed.currentUser = parsed.currentUser?.admin?.id || parsed.currentUser?.resident?.id ? parsed.currentUser : bParsed.currentUser;
+            return bParsed;
+          }
+        } catch (e) {}
+      }
+      return parsed;
     }
-    return normalizeDB(JSON.parse(raw));
+    for (const key of [BACKUP_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) {
+      const bRaw = localStorage.getItem(key);
+      if (!bRaw) continue;
+      try {
+        const bParsed = normalizeDB(JSON.parse(bRaw));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(bParsed));
+        return bParsed;
+      } catch (e) {}
+    }
+    const fresh = createFreshDB();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    return fresh;
   } catch (e) {
     console.error('Erro ao carregar dados do LocalStorage:', e);
     return createFreshDB();
@@ -111,7 +141,11 @@ export function loadDB() {
 
 export function saveDB(db) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    const serialized = JSON.stringify(db);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    if (hasNonEmptyWorkspaceData(db)) {
+      localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
+    }
   } catch (e) {
     console.error('Erro ao salvar dados no LocalStorage:', e);
   }
@@ -275,6 +309,12 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
   const sb = getSupabaseClient();
   if (!sb || !syndicId) return null;
 
+  // Proteção anti-extinção: nunca sobrescrever cache local se a sessão JWT do Supabase não estiver ativa
+  const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
+  if (sessionErr || !sessionData?.session?.user || sessionData.session.user.id !== syndicId) {
+    return null;
+  }
+
   const [
     condosRes,
     residentsRes,
@@ -298,6 +338,12 @@ async function fetchSyndicWorkspaceCloud(syndicId) {
     sb.from('notices').select('*').eq('syndic_id', syndicId).order('created_at', { ascending: false }),
     sb.from('profiles').select('must_change_password,access_paused,paused_reason,plan_id,max_condominios,max_unidades').eq('id', syndicId).maybeSingle()
   ]);
+
+  const anyErr = [condosRes, residentsRes, boletosRes, ticketsRes, inspectionsRes, pendingsRes, documentsRes, spacesRes, noticesRes, profileRes]
+    .some(r => Boolean(r && r.error));
+  if (anyErr || !profileRes?.data) {
+    return null;
+  }
 
   const ws = mapSyndicWorkspaceRows({
     condos: condosRes.data || [],
