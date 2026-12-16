@@ -549,6 +549,21 @@ export function clearResidentsImportPreview() {
   renderAll();
 }
 export function downloadResidentsTemplateCSV() {
+  if (typeof window !== 'undefined' && window.XLSX) {
+    const rows = [
+      ['Nome', 'CPF', 'Unidade'],
+      ['Maria da Silva', '123.456.789-00', 'Apto 101 - Bloco A'],
+      ['João Souza', '987.654.321-00', 'Apto 102 - Bloco A']
+    ];
+    const ws = window.XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 28 }, { wch: 18 }, { wch: 22 }];
+    const wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Moradores');
+    window.XLSX.writeFile(wb, 'modelo_condominos.xlsx');
+    showToast('Modelo Excel (.xlsx) baixado!');
+    return;
+  }
+
   const csv = '\uFEFFNome;CPF;Unidade\nMaria da Silva;123.456.789-00;Apto 101 - Bloco A\nJoão Souza;987.654.321-00;Apto 102 - Bloco A\n';
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
