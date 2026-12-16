@@ -1,5 +1,5 @@
 import { getAdminPlanLimits } from './billing.js';
-import { filterByInspectorCondos, hasAdminPermission, isInspectorUser } from '../permissions.js';
+import { filterByInspectorCondos, getRealResidents, hasAdminPermission, isInspectorUser } from '../permissions.js';
 import { renderAll } from '../render.js';
 import { AppState } from '../state.js';
 import { escapeAttr } from '../../utils/dom.js';
@@ -15,8 +15,9 @@ export function renderAdmDashboard() {
     return list.filter(x => String(x?.[field] || '').trim().toLowerCase() === condoFilterLower);
   };
 
+  const realResidentsAll = getRealResidents();
   const filteredCondos = byCondo(AppState.db.condos, 'name');
-  const filteredResidents = byCondo(AppState.db.residents).filter(r => !String(r.unit || '').startsWith('__VISTORIADOR__:'));
+  const filteredResidents = byCondo(realResidentsAll);
   const totalCondos = filteredCondos.length;
   const totalResidents = filteredResidents.length;
   const totalUnits = filteredCondos.reduce((acc, c) => acc + Number(c.units || 0), 0);
@@ -48,7 +49,7 @@ export function renderAdmDashboard() {
   // 8º card: Uso do Plano (sempre sobre o total da carteira do gestor)
   const limits = getAdminPlanLimits();
   const allCondosCount = (AppState.db.condos || []).length;
-  const allUnitsCount = (AppState.db.residents || []).filter(r => !String(r.unit || '').startsWith('__VISTORIADOR__:')).length;
+  const allUnitsCount = realResidentsAll.length;
   const isCondosUnlimited = !Number.isFinite(limits.maxCondos) || limits.maxCondos < 0 || limits.maxCondos >= 999999;
   const isUnitsUnlimited = !Number.isFinite(limits.maxUnits) || limits.maxUnits < 0 || limits.maxUnits >= 999999;
   const condosPct = isCondosUnlimited || limits.maxCondos <= 0 ? 18 : Math.min(100, Math.round((allCondosCount / limits.maxCondos) * 100));
@@ -315,7 +316,7 @@ export function openCondoDashboard(condoId) {
 }
 export function renderCondoDashboard(c) {
   const condoNameLower = String(c.name || '').trim().toLowerCase();
-  const condoResidents = (AppState.db.residents || []).filter(r =>
+  const condoResidents = getRealResidents().filter(r =>
     r.condoId === c.id || String(r.condoName || '').trim().toLowerCase() === condoNameLower
   );
   const totalUnits = Number(c.units || 0);

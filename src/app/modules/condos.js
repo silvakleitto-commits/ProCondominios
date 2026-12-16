@@ -1,5 +1,6 @@
 import { syncAdminRow, syncDeleteAdminRow } from '../cloud-sync.js';
 import { formatPlanLimitError, getAdminPlanLimits } from './billing.js';
+import { getRealResidents } from '../permissions.js';
 import { renderCondoDashboard } from './dashboard.js';
 import { closeModal, renderAll } from '../render.js';
 import { AppState } from '../state.js';
@@ -81,7 +82,7 @@ export function exportCondoFullReport(condoId) {
   const c = (AppState.db.condos || []).find(x => x.id === condoId);
   if (!c) return;
   const condoNameLower = String(c.name || '').trim().toLowerCase();
-  const residents = (AppState.db.residents || []).filter(r =>
+  const residents = getRealResidents().filter(r =>
     r.condoId === c.id || String(r.condoName || '').trim().toLowerCase() === condoNameLower
   );
   const inspections = (AppState.db.inspections || []).filter(i =>
@@ -171,7 +172,7 @@ export function downloadCondoReportXLSX(condoId) {
   const c = (AppState.db.condos || []).find(x => x.id === condoId);
   if (!c) return;
   const condoNameLower = String(c.name || '').trim().toLowerCase();
-  const residents = (AppState.db.residents || []).filter(r =>
+  const residents = getRealResidents().filter(r =>
     r.condoId === c.id || String(r.condoName || '').trim().toLowerCase() === condoNameLower
   );
   const inspections = (AppState.db.inspections || []).filter(i =>
@@ -227,7 +228,7 @@ export function downloadCondoReportXLSX(condoId) {
 export function openCondoDetailModal(condoId) {
   const c = AppState.db.condos.find(x => x.id === condoId);
   if (!c) return;
-  const condoResCount = (AppState.db.residents || []).filter(r => r.condoId === c.id || r.condoName === c.name).length;
+  const condoResCount = getRealResidents().filter(r => r.condoId === c.id || r.condoName === c.name).length;
   AppState.activeModal = {
     title: c.name,
     html: `

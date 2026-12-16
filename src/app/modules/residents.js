@@ -1,4 +1,5 @@
 import { syncCreateResident, syncDeleteResident } from '../cloud-sync.js';
+import { getRealResidents } from '../permissions.js';
 import { formatPlanLimitError, getAdminPlanLimits } from './billing.js';
 import { openNewCondoModal } from './condos.js';
 import { closeModal, renderAll } from '../render.js';
@@ -28,7 +29,7 @@ export function setAllExportCondos(selectAll) {
 }
 export function renderAdmCondominosExport() {
   const condos = AppState.db.condos || [];
-  const residentsAll = AppState.db.residents || [];
+  const residentsAll = getRealResidents();
   const selectedIds = getSelectedExportCondoIds();
   const selectedCondos = condos.filter(c => selectedIds.includes(c.id));
 
@@ -101,7 +102,7 @@ export function exportResidentsBatchXLSX() {
     return;
   }
   const condos = AppState.db.condos || [];
-  const residentsAll = AppState.db.residents || [];
+  const residentsAll = getRealResidents();
   const selectedIds = getSelectedExportCondoIds();
   const selectedCondos = condos.filter(c => selectedIds.includes(c.id));
   if (selectedCondos.length === 0) {
@@ -153,7 +154,7 @@ export function exportResidentsBatchXLSX() {
 }
 export function exportResidentsBatchPDF() {
   const condos = AppState.db.condos || [];
-  const residentsAll = AppState.db.residents || [];
+  const residentsAll = getRealResidents();
   const selectedIds = getSelectedExportCondoIds();
   const selectedCondos = condos.filter(c => selectedIds.includes(c.id));
   if (selectedCondos.length === 0) {
@@ -193,7 +194,7 @@ export function exportResidentsBatchPDF() {
 }
 export function renderAdmCondominos() {
   const hasCondos = AppState.db.condos.length > 0;
-  const residentsAll = AppState.db.residents || [];
+  const residentsAll = getRealResidents();
   const activeTab = AppState.condominosTab === 'Importar'
     ? 'Importar'
     : (AppState.condominosTab === 'Exportar' ? 'Exportar' : 'Lista');
@@ -612,7 +613,7 @@ export async function executeResidentsBatchImport() {
   const cloudOn = window.CondoCloud && window.CondoCloud.isCloudEnabled() && AppState.db.currentUser.admin?.id;
 
   for (let i = 0; i < validRows.length; i++) {
-    if (Number.isFinite(limits.maxUnits) && (AppState.db.residents || []).length >= limits.maxUnits) {
+    if (Number.isFinite(limits.maxUnits) && getRealResidents().length >= limits.maxUnits) {
       limitErrMsg = `Limite do plano ${limits.name} atingido (${limits.maxUnits} unidades/moradores).`;
       failedCount += (validRows.length - i);
       break;
@@ -720,7 +721,7 @@ export function openNewResidentModal(defaultCondoId = '') {
 }
 export async function saveNewResident() {
   const limits = getAdminPlanLimits();
-  if (Number.isFinite(limits.maxUnits) && (AppState.db.residents || []).length >= limits.maxUnits) {
+  if (Number.isFinite(limits.maxUnits) && getRealResidents().length >= limits.maxUnits) {
     showToast(`Limite do plano ${limits.name} atingido (${limits.maxUnits} unidades/moradores). Faça upgrade para cadastrar mais.`);
     return;
   }

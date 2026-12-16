@@ -1,6 +1,6 @@
 import { getAdminPageHeading, getResidentPageHeading } from '../headings.js';
 import { exportCondoFullReport } from './condos.js';
-import { filterByInspectorCondos, hasAdminPermission } from '../permissions.js';
+import { filterByInspectorCondos, getRealResidents, hasAdminPermission } from '../permissions.js';
 import { renderAll } from '../render.js';
 import { AppState } from '../state.js';
 import { escapeAttr } from '../../utils/dom.js';
@@ -502,7 +502,7 @@ export function buildStructuredRelatorioPrintHtml(type) {
   const selectedStatus = AppState.relatorioStatusFilter || 'Todos';
 
   if (type === 'moradores') {
-    const residentsAll = AppState.db.residents || [];
+    const residentsAll = getRealResidents();
     const targetCondo = visibleCondos.find(c => c.name === selectedCondo);
     const filtered = residentsAll.filter(r => {
       if (selectedCondo === 'Todos') {

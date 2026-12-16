@@ -33,3 +33,21 @@ export function filterByInspectorCondos(list, condoField = 'condoName') {
   if (allowedLower.length === 0) return [];
   return arr.filter(item => allowedLower.includes(String(item?.[condoField] || '').trim().toLowerCase()));
 }
+export function getRealResidents(db = AppState.db) {
+  const adminCpf = String(db?.currentUser?.admin?.cpf || '').replace(/\D/g, '');
+  const teamCpfs = new Set(
+    (db?.teamMembers || [])
+      .map(m => String(m?.cpf || '').replace(/\D/g, ''))
+      .filter(c => c.length === 11)
+  );
+  return (db?.residents || []).filter(r => {
+    const unit = String(r?.unit || '');
+    if (unit.startsWith('__VISTORIADOR__:') || unit.startsWith('__ADMIN__:')) return false;
+    const rCpf = String(r?.cpf || '').replace(/\D/g, '');
+    if (rCpf.length === 11) {
+      if (adminCpf.length === 11 && rCpf === adminCpf) return false;
+      if (teamCpfs.has(rCpf)) return false;
+    }
+    return true;
+  });
+}

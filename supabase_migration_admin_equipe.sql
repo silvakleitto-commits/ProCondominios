@@ -444,4 +444,131 @@ grant execute on function public.team_admin_upsert_row(text, text, text, jsonb) 
 grant execute on function public.team_admin_delete_row(text, text, text, text) to anon, authenticated;
 grant execute on function public.team_admin_create_resident(text, text, text, text, text, text, text, text, text, text) to anon, authenticated;
 
+-- 4. Excluir Gestor (profiles.cpf) e Equipe (__VISTORIADOR__:/__ADMIN__:) da contagem de moradores e cota do plano
+create or replace function public.enforce_resident_plan_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_max_units integer;
+  v_plan_id text;
+  v_syndic_cpf text;
+  v_new_cpf text;
+  v_current_count integer;
+begin
+  -- Equipe (vistoriadores e administradores delegados) não consome cota de unidades
+  if coalesce(new.unit, '') like '__VISTORIADOR__:%' or coalesce(new.unit, '') like '__ADMIN__:%' then
+    return new;
+  end if;
+
+  select p.max_unidades,
+         coalesce(p.plan_id, 'essencial'),
+         regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g')
+    into v_max_units, v_plan_id, v_syndic_cpf
+  from public.profiles p
+  where p.id = new.syndic_id;
+
+  v_new_cpf := regexp_replace(coalesce(new.cpf, ''), '\D', '', 'g');
+  if v_syndic_cpf <> '' and v_new_cpf = v_syndic_cpf then
+    return new;
+  end if;
+
+  -- NULL ou -1 = ilimitado
+  if v_max_units is null or v_max_units < 0 then
+    return new;
+  end if;
+
+  select count(*) into v_current_count
+  from public.residents r
+  where r.syndic_id = new.syndic_id
+    and r.id <> new.id
+    and coalesce(r.unit, '') not like '__VISTORIADOR__:%'
+    and coalesce(r.unit, '') not like '__ADMIN__:%'
+    and (
+      v_syndic_cpf = ''
+      or regexp_replace(coalesce(r.cpf, ''), '\D', '', 'g') <> v_syndic_cpf
+    );
+
+  if v_current_count >= v_max_units then
+    raise exception 'LIMITE_UNIDADES_ATINGIDO: Limite de % unidade(s)/morador(es) do plano (%) atingido.', v_max_units, v_plan_id
+      using errcode = 'P0001';
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.superadmin_list_managers()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_super boolean;
+begin
+  select exists(
+    select 1 from public.profiles where id = auth.uid() and role = 'superadmin'
+  ) into v_is_super;
+
+  if not v_is_super then
+    return jsonb_build_object('ok', false, 'error', 'Acesso restrito ao Super Admin da plataforma.');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'managers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id,
+        'fullName', p.full_name,
+        'cpf', p.cpf,
+        'email', p.email,
+        'phone', p.phone,
+        'planId', coalesce(p.plan_id, 'essencial'),
+        'maxCondominios', coalesce(p.max_condominios, case coalesce(p.plan_id, 'essencial') when 'administradora' then -1 when 'profissional' then 8 else 2 end),
+        'maxUnidades', coalesce(p.max_unidades, case coalesce(p.plan_id, 'essencial') when 'administradora' then -1 when 'profissional' then 600 else 150 end),
+        'monthlyFee', coalesce(p.monthly_fee, 97),
+        'dueDate', p.due_date,
+        'billingStatus', coalesce(p.billing_status, 'Em dia'),
+        'accessPaused', coalesce(p.access_paused, false),
+        'pausedReason', coalesce(p.paused_reason, ''),
+        'lastNotifiedAt', p.last_notified_at,
+        'createdAt', p.created_at,
+        'condoCount', (select count(*) from public.condos c where c.syndic_id = p.id),
+        'residentCount', (
+          select count(*) from public.residents r
+          where r.syndic_id = p.id
+            and coalesce(r.unit, '') not like '__VISTORIADOR__:%'
+            and coalesce(r.unit, '') not like '__ADMIN__:%'
+            and (
+              regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g') = ''
+              or regexp_replace(coalesce(r.cpf, ''), '\D', '', 'g') <> regexp_replace(coalesce(p.cpf, ''), '\D', '', 'g')
+            )
+        ),
+        'teamCount', (
+          select count(*) from public.residents r
+          where r.syndic_id = p.id
+            and (coalesce(r.unit, '') like '__VISTORIADOR__:%' or coalesce(r.unit, '') like '__ADMIN__:%')
+        )
+      ) order by p.created_at desc)
+      from public.profiles p
+      where p.role <> 'superadmin'
+    ), '[]'::jsonb),
+    'settings', (select to_jsonb(s) from public.platform_settings s where s.id = 'default'),
+    'logs', coalesce((
+      select jsonb_agg(to_jsonb(l) order by l.created_at desc)
+      from (select * from public.billing_logs order by created_at desc limit 100) l
+    ), '[]'::jsonb),
+    'inviteCodes', coalesce((
+      select jsonb_agg(to_jsonb(ic) order by ic.created_at desc)
+      from public.invite_codes ic
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+grant execute on function public.superadmin_list_managers() to authenticated;
+
 notify pgrst, 'reload schema';
