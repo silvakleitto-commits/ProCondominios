@@ -59,6 +59,8 @@ export const AppState = {
   relatorioStatusFilter: 'Todos',
   admDocsTab: 'Todos',
   admDocsCondoFilter: 'Todos',
+  admDashboardCondoFilter: 'Todos',
+  admDashboardFeedTab: 'chamados',
   qrCustomLabel: '',
   qrCustomUrl: '',
   qrSelectedCondo: 'Todos',
