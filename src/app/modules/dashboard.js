@@ -1,3 +1,4 @@
+import { getAdminPlanLimits } from './billing.js';
 import { filterByInspectorCondos, hasAdminPermission, isInspectorUser } from '../permissions.js';
 import { renderAll } from '../render.js';
 import { AppState } from '../state.js';
@@ -6,11 +7,21 @@ import { Icons } from '../../utils/icons.js';
 
 export function renderAdmDashboard() {
   const isInsp = isInspectorUser();
-  const totalCondos = AppState.db.condos.length;
-  const totalResidents = (AppState.db.residents || []).length;
-  const totalUnits = AppState.db.condos.reduce((acc, c) => acc + Number(c.units || 0), 0);
+  const condoFilter = AppState.admDashboardCondoFilter || 'Todos';
+  const condoFilterLower = condoFilter.trim().toLowerCase();
+  const byCondo = (arr, field = 'condoName') => {
+    const list = Array.isArray(arr) ? arr : [];
+    if (condoFilter === 'Todos') return list;
+    return list.filter(x => String(x?.[field] || '').trim().toLowerCase() === condoFilterLower);
+  };
+
+  const filteredCondos = byCondo(AppState.db.condos, 'name');
+  const filteredResidents = byCondo(AppState.db.residents).filter(r => !String(r.unit || '').startsWith('__VISTORIADOR__:'));
+  const totalCondos = filteredCondos.length;
+  const totalResidents = filteredResidents.length;
+  const totalUnits = filteredCondos.reduce((acc, c) => acc + Number(c.units || 0), 0);
   const occupiedSet = new Set(
-    (AppState.db.residents || [])
+    filteredResidents
       .map(r => `${String(r.condoName || '').trim().toLowerCase()}|${String(r.unit || '').trim().toLowerCase()}`)
       .filter(k => !k.endsWith('|') && !k.endsWith('|a definir'))
   );
@@ -18,17 +29,34 @@ export function renderAdmDashboard() {
   const occupiedUnits = totalUnits > 0 ? Math.min(totalUnits, rawOccupied) : rawOccupied;
   const vacantUnits = Math.max(0, totalUnits - occupiedUnits);
 
-  const visibleInspections = filterByInspectorCondos(AppState.db.inspections);
-  const visibleTickets = filterByInspectorCondos(AppState.db.tickets);
-  const visiblePendings = filterByInspectorCondos(AppState.db.pendings);
+  const visibleInspections = byCondo(filterByInspectorCondos(AppState.db.inspections));
+  const visibleTickets = byCondo(filterByInspectorCondos(AppState.db.tickets));
+  const visiblePendings = byCondo(filterByInspectorCondos(AppState.db.pendings));
 
   const totalInspections = visibleInspections.length;
-  const doneInspections = visibleInspections.filter(i => i.status === 'Concluída').length;
+  const doneInspections = visibleInspections.filter(i => String(i.status || '').startsWith('Concluída')).length;
   const pendInspections = totalInspections - doneInspections;
 
-  const activeTickets = visibleTickets.filter(t => t.status !== 'Concluído').length;
-  const activePendings = visiblePendings.filter(p => p.status !== 'Resolvida').length;
+  const openTicketsList = visibleTickets.filter(t => t.status !== 'Concluído');
+  const openPendingsList = visiblePendings.filter(p => p.status !== 'Resolvida');
+  const upcomingInspections = visibleInspections.filter(i => !String(i.status || '').startsWith('Concluída'));
+
+  const activeTickets = openTicketsList.length;
+  const activePendings = openPendingsList.length;
   const allowedCondos = AppState.db.currentUser?.admin?.allowedCondos || [];
+
+  // 8º card: Uso do Plano (sempre sobre o total da carteira do gestor)
+  const limits = getAdminPlanLimits();
+  const allCondosCount = (AppState.db.condos || []).length;
+  const allUnitsCount = (AppState.db.residents || []).filter(r => !String(r.unit || '').startsWith('__VISTORIADOR__:')).length;
+  const isCondosUnlimited = !Number.isFinite(limits.maxCondos) || limits.maxCondos < 0 || limits.maxCondos >= 999999;
+  const isUnitsUnlimited = !Number.isFinite(limits.maxUnits) || limits.maxUnits < 0 || limits.maxUnits >= 999999;
+  const condosPct = isCondosUnlimited || limits.maxCondos <= 0 ? 18 : Math.min(100, Math.round((allCondosCount / limits.maxCondos) * 100));
+  const unitsPct = isUnitsUnlimited || limits.maxUnits <= 0 ? 18 : Math.min(100, Math.round((allUnitsCount / limits.maxUnits) * 100));
+  const condosBarColor = isCondosUnlimited ? '#0284c7' : condosPct >= 90 ? '#dc2626' : condosPct >= 75 ? '#d97706' : '#2563eb';
+  const unitsBarColor = isUnitsUnlimited ? '#059669' : unitsPct >= 90 ? '#dc2626' : unitsPct >= 75 ? '#d97706' : '#059669';
+
+  const feedTab = AppState.admDashboardFeedTab === 'pendencias' ? 'pendencias' : 'chamados';
 
   return `
     ${isInsp ? `
@@ -39,62 +67,109 @@ export function renderAdmDashboard() {
       </div>
     ` : ''}
 
-    <div class="kpi-grid-2x3">
+    <div class="kpi-grid-4x2">
       ${!isInsp ? `
-        <div class="kpi-card" onclick="navigateAdmin('adm-condominios')">
-          <div class="kpi-top">🏢 Condomínios</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-condominios')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Condomínios</span>
+            <span class="kpi-icon-badge tone-blue">${Icons.building}</span>
+          </div>
           <div class="kpi-number">${totalCondos}</div>
           <div class="kpi-sub pos">Gerenciar carteira →</div>
         </div>
 
-        <div class="kpi-card" onclick="navigateAdmin('adm-condominos')">
-          <div class="kpi-top">👥 Moradores</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-condominos')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Moradores</span>
+            <span class="kpi-icon-badge tone-purple">${Icons.users}</span>
+          </div>
           <div class="kpi-number">${totalResidents}</div>
           <div class="kpi-sub pos">Cadastrar moradores →</div>
         </div>
 
-        <div class="kpi-card" onclick="navigateAdmin('adm-condominios')">
-          <div class="kpi-top">🔑 Unidades (${totalUnits})</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-condominios')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Unidades (${totalUnits})</span>
+            <span class="kpi-icon-badge tone-amber">${Icons.key}</span>
+          </div>
           <div class="kpi-number">${occupiedUnits}</div>
-          <div class="kpi-sub">
-            <span style="color:#059669;">✓ ${occupiedUnits} ocupadas</span> ·
-            <span style="color:#d97706;">🏷️ ${vacantUnits} vazias p/ locação</span>
+          <div class="kpi-sub kpi-split-sub">
+            <span style="color:#059669;font-weight:600;">✓ ${occupiedUnits} ocupadas</span>
+            <span style="color:#d97706;font-weight:600;">• ${vacantUnits} vazias</span>
           </div>
         </div>
       ` : ''}
 
       ${hasAdminPermission('agenda') ? `
-        <div class="kpi-card" onclick="navigateAdmin('adm-agenda')">
-          <div class="kpi-top">📋 Vistorias</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-agenda')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Vistorias</span>
+            <span class="kpi-icon-badge tone-emerald">${Icons.clipboard}</span>
+          </div>
           <div class="kpi-number">${totalInspections}</div>
-          <div class="kpi-sub">
-            <span style="color:#059669;">✓ ${doneInspections} concluídas</span>
-            <span style="color:#d97706;">⏳ ${pendInspections} pendentes</span>
+          <div class="kpi-sub kpi-split-sub">
+            <span style="color:#059669;font-weight:600;">✓ ${doneInspections} concluídas</span>
+            <span style="color:#d97706;font-weight:600;">• ${pendInspections} pendentes</span>
           </div>
         </div>
       ` : ''}
 
       ${hasAdminPermission('chamados') ? `
-        <div class="kpi-card" onclick="navigateAdmin('adm-chamados')">
-          <div class="kpi-top">🔧 Chamados Ativos</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-chamados')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Chamados Ativos</span>
+            <span class="kpi-icon-badge tone-cyan">${Icons.megaphone}</span>
+          </div>
           <div class="kpi-number">${activeTickets}</div>
           <div class="kpi-sub">Total registrado: ${visibleTickets.length}</div>
         </div>
       ` : ''}
 
       ${hasAdminPermission('pendencias') ? `
-        <div class="kpi-card" onclick="navigateAdmin('adm-pendencias')">
-          <div class="kpi-top">⚠️ Pendências</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-pendencias')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Pendências</span>
+            <span class="kpi-icon-badge tone-orange">${Icons.wrench}</span>
+          </div>
           <div class="kpi-number">${activePendings}</div>
           <div class="kpi-sub">Aguardando solução</div>
         </div>
       ` : ''}
 
       ${hasAdminPermission('relatorio') ? `
-        <div class="kpi-card" onclick="navigateAdmin('adm-relatorio')">
-          <div class="kpi-top">📑 Relatórios PDF</div>
+        <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-relatorio')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Relatórios PDF</span>
+            <span class="kpi-icon-badge tone-indigo">${Icons.doc}</span>
+          </div>
           <div class="kpi-number">${doneInspections}</div>
           <div class="kpi-sub pos">Consultar laudos →</div>
+        </div>
+      ` : ''}
+
+      ${!isInsp ? `
+        <div class="kpi-card kpi-card-modern kpi-plan-card" onclick="navigateAdmin('adm-condominios')">
+          <div class="kpi-top-row">
+            <span class="kpi-label-txt">Uso do Plano</span>
+            <span class="kpi-icon-badge tone-sky">${Icons.layers}</span>
+          </div>
+          <div class="kpi-plan-name">${escapeAttr(limits.name)}</div>
+          <div class="kpi-plan-bars">
+            <div class="kpi-plan-row">
+              <div class="kpi-plan-row-head">
+                <span>Condomínios</span>
+                <strong>${allCondosCount} / ${isCondosUnlimited ? 'Ilimitado' : limits.maxCondos}</strong>
+              </div>
+              <div class="kpi-plan-track"><div class="kpi-plan-fill" style="width:${condosPct}%;background:${condosBarColor};"></div></div>
+            </div>
+            <div class="kpi-plan-row">
+              <div class="kpi-plan-row-head">
+                <span>Unidades</span>
+                <strong>${allUnitsCount} / ${isUnitsUnlimited ? 'Ilimitado' : limits.maxUnits}</strong>
+              </div>
+              <div class="kpi-plan-track"><div class="kpi-plan-fill" style="width:${unitsPct}%;background:${unitsBarColor};"></div></div>
+            </div>
+          </div>
         </div>
       ` : ''}
     </div>
@@ -103,19 +178,133 @@ export function renderAdmDashboard() {
       <h3>${isInsp ? 'Ações Rápidas do Vistoriador' : 'Cadastros Rápidos da Administradora'}</h3>
     </div>
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;">
+    <div class="quick-actions-grid">
       ${!isInsp ? `
-        <button class="btn-outline-sm" style="padding:14px;" onclick="openNewCondoModal()">🏢 + Cadastrar Condomínio</button>
-        <button class="btn-outline-sm" style="padding:14px;" onclick="openNewResidentModal()">👥 + Cadastrar Morador</button>
-        <button class="btn-outline-sm" style="padding:14px;" onclick="navigateAdmin('adm-equipe')">🛡️ Gerenciar Equipe</button>
+        <button class="quick-action-btn" onclick="openNewCondoModal()">
+          <span class="qa-ico tone-blue">${Icons.building}</span>
+          <span>+ Cadastrar Condomínio</span>
+        </button>
+        <button class="quick-action-btn" onclick="openNewResidentModal()">
+          <span class="qa-ico tone-purple">${Icons.users}</span>
+          <span>+ Cadastrar Morador</span>
+        </button>
+        <button class="quick-action-btn" onclick="navigateAdmin('adm-equipe')">
+          <span class="qa-ico tone-indigo">${Icons.users}</span>
+          <span>Gerenciar Equipe</span>
+        </button>
       ` : ''}
-      ${hasAdminPermission('agenda') ? `<button class="btn-outline-sm" style="padding:14px;" onclick="openNewInspectionModal()">📋 + Agendar Vistoria</button>` : ''}
-      ${hasAdminPermission('pendencias') ? `<button class="btn-outline-sm" style="padding:14px;" onclick="openNewPendingModal()">⚠️ + Registrar Pendência</button>` : ''}
+      ${hasAdminPermission('agenda') ? `
+        <button class="quick-action-btn" onclick="openNewInspectionModal()">
+          <span class="qa-ico tone-emerald">${Icons.clipboard}</span>
+          <span>+ Agendar Vistoria</span>
+        </button>
+      ` : ''}
+      ${hasAdminPermission('pendencias') ? `
+        <button class="quick-action-btn" onclick="openNewPendingModal()">
+          <span class="qa-ico tone-orange">${Icons.wrench}</span>
+          <span>+ Registrar Pendência</span>
+        </button>
+      ` : ''}
       ${!isInsp ? `
-        <button class="btn-outline-sm" style="padding:14px;" onclick="openNewNoticeModal()">📢 + Publicar Comunicado</button>
-        <button class="btn-outline-sm" style="padding:14px;" onclick="openNewSpaceModal()">🏛️ + Cadastrar Área Comum</button>
-        <button class="btn-outline-sm" style="padding:14px;" onclick="openNewDocumentModal()">📁 + Publicar Documento</button>
+        <button class="quick-action-btn" onclick="openNewNoticeModal()">
+          <span class="qa-ico tone-cyan">${Icons.megaphone}</span>
+          <span>+ Publicar Comunicado</span>
+        </button>
+        <button class="quick-action-btn" onclick="openNewSpaceModal()">
+          <span class="qa-ico tone-teal">${Icons.pool}</span>
+          <span>+ Cadastrar Área Comum</span>
+        </button>
+        <button class="quick-action-btn" onclick="openNewDocumentModal()">
+          <span class="qa-ico tone-amber">${Icons.doc}</span>
+          <span>+ Publicar Documento</span>
+        </button>
       ` : ''}
+    </div>
+
+    <div class="dash-bottom-grid">
+      <div class="app-card dash-feed-card">
+        <div class="dash-feed-header">
+          <div class="dash-feed-tabs">
+            <button type="button" class="dash-feed-tab ${feedTab === 'chamados' ? 'active' : ''}" onclick="AppState.admDashboardFeedTab='chamados';renderAll();">
+              Chamados Recentes (${openTicketsList.length})
+            </button>
+            <button type="button" class="dash-feed-tab ${feedTab === 'pendencias' ? 'active' : ''}" onclick="AppState.admDashboardFeedTab='pendencias';renderAll();">
+              Pendências (${openPendingsList.length})
+            </button>
+          </div>
+          <button type="button" class="btn-outline-sm" style="font-size:12px;padding:5px 10px;" onclick="navigateAdmin('${feedTab === 'chamados' ? 'adm-chamados' : 'adm-pendencias'}')">
+            Ver todos →
+          </button>
+        </div>
+
+        ${feedTab === 'chamados' ? (
+          openTicketsList.length === 0 ? `
+            <div class="dash-empty-box">
+              <p>Nenhum chamado ativo encontrado${condoFilter !== 'Todos' ? ` em ${escapeAttr(condoFilter)}` : ''}.</p>
+              ${hasAdminPermission('chamados') ? `<button type="button" class="btn-solid-sm" onclick="openAdminNewTicketModal()">+ Registrar Chamado</button>` : ''}
+            </div>
+          ` : `
+            <div class="dash-feed-list">
+              ${openTicketsList.slice(0, 5).map(t => `
+                <div class="dash-feed-item" onclick="openTicketModal('admin', '${t.id}')">
+                  <div class="dash-feed-main">
+                    <strong>${escapeAttr(t.title || 'Chamado')}</strong>
+                    <span>${escapeAttr(t.condoName || 'Condomínio')}${t.unit ? ` · ${escapeAttr(t.unit)}` : ''} · ${escapeAttr(t.date || '')}</span>
+                  </div>
+                  <span class="status-badge ${t.status === 'Em andamento' ? 'open' : 'info'}">${escapeAttr(t.status || 'Aberto')}</span>
+                </div>
+              `).join('')}
+            </div>
+          `
+        ) : (
+          openPendingsList.length === 0 ? `
+            <div class="dash-empty-box">
+              <p>Nenhuma pendência em aberto${condoFilter !== 'Todos' ? ` em ${escapeAttr(condoFilter)}` : ''}.</p>
+              ${hasAdminPermission('pendencias') ? `<button type="button" class="btn-solid-sm" onclick="openNewPendingModal()">+ Registrar Pendência</button>` : ''}
+            </div>
+          ` : `
+            <div class="dash-feed-list">
+              ${openPendingsList.slice(0, 5).map(p => `
+                <div class="dash-feed-item" onclick="openPendingDetailModal('${p.id}')">
+                  <div class="dash-feed-main">
+                    <strong>${escapeAttr(p.title || 'Pendência')}</strong>
+                    <span>${escapeAttr(p.condoName || 'Condomínio')} · ${escapeAttr(p.date || '')}</span>
+                  </div>
+                  <span class="status-badge ${p.priority === 'Urgente' || p.priority === 'Alta' ? 'overdue' : 'open'}">${escapeAttr(p.priority || 'Média')}</span>
+                </div>
+              `).join('')}
+            </div>
+          `
+        )}
+      </div>
+
+      <div class="app-card dash-feed-card">
+        <div class="dash-feed-header">
+          <h4 style="margin:0;font-size:15px;font-weight:800;color:#0f172a;">Próximas Vistorias (${upcomingInspections.length})</h4>
+          ${hasAdminPermission('agenda') ? `
+            <button type="button" class="btn-outline-sm" style="font-size:12px;padding:5px 10px;" onclick="openNewInspectionModal()">+ Agendar Vistoria</button>
+          ` : ''}
+        </div>
+
+        ${upcomingInspections.length === 0 ? `
+          <div class="dash-empty-box">
+            <p>Nenhuma vistoria agendada no momento${condoFilter !== 'Todos' ? ` em ${escapeAttr(condoFilter)}` : ''}.</p>
+            ${hasAdminPermission('agenda') ? `<button type="button" class="btn-solid-sm" onclick="openNewInspectionModal()">+ Agendar Vistoria</button>` : ''}
+          </div>
+        ` : `
+          <div class="dash-feed-list">
+            ${upcomingInspections.slice(0, 5).map(ins => `
+              <div class="dash-feed-item" onclick="openInspectionScreen('${ins.id}')">
+                <div class="dash-feed-main">
+                  <strong>${escapeAttr(ins.type || 'Vistoria')}${ins.unit ? ` · ${escapeAttr(ins.unit)}` : ''}</strong>
+                  <span>${escapeAttr(ins.condoName || 'Condomínio')} · ${escapeAttr(ins.date || '-')}${ins.time ? ` às ${escapeAttr(ins.time)}` : ''}</span>
+                </div>
+                <span class="status-badge ${ins.status === 'Em andamento' ? 'open' : 'info'}">${escapeAttr(ins.status || 'Pendente')}</span>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </div>
     </div>
   `;
 }

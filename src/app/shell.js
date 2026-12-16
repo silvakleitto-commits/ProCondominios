@@ -17,6 +17,7 @@ import { hasAdminPermission, isInspectorUser } from './permissions.js';
 import { renderAll } from './render.js';
 import { AppState } from './state.js';
 import { todayFormatted } from '../utils/format.js';
+import { escapeAttr } from '../utils/dom.js';
 import { Icons } from '../utils/icons.js';
 import { renderModal } from '../utils/modal.js';
 import { showToast } from '../utils/toast.js';
@@ -156,6 +157,17 @@ export function renderAppShell() {
           </div>
 
           <div class="web-topbar-right">
+            ${!isRes && AppState.adminScreen === 'adm-dashboard' && (AppState.db.condos || []).length > 0 ? `
+              <select class="topbar-condo-select" aria-label="Filtrar painel por condomínio" onchange="AppState.admDashboardCondoFilter=this.value;renderAll();">
+                <option value="Todos" ${(AppState.admDashboardCondoFilter || 'Todos') === 'Todos' ? 'selected' : ''}>Todos os condomínios</option>
+                ${(AppState.db.condos || []).map(c => `
+                  <option value="${escapeAttr(c.name)}" ${AppState.admDashboardCondoFilter === c.name ? 'selected' : ''}>${escapeAttr(c.name)}</option>
+                `).join('')}
+              </select>
+            ` : ''}
+            ${!isRes && hasAdminPermission('agenda') ? `
+              <button type="button" class="btn-solid-sm topbar-cta-btn" onclick="openNewInspectionModal()">+ Nova Vistoria</button>
+            ` : ''}
             <button class="btn-outline-sm" onclick="logoutSession()">
               ${Icons.logout} Sair
             </button>
@@ -212,29 +224,53 @@ export function renderResidentSidebarLinks() {
 export function renderAdminSidebarLinks() {
   const s = AppState.adminScreen;
   const isInsp = isInspectorUser();
-  const allItems = [
-    ['adm-dashboard', Icons.home, 'Dashboard Geral', 'dashboard'],
-    ['adm-vistoria', Icons.clipboard, 'Executar Vistoria', 'vistoria'],
-    ['adm-condominios', Icons.building, 'Condomínios', 'condominios'],
-    ['adm-condominos', Icons.users, 'Moradores', 'condominos'],
-    ['adm-areas-comuns', Icons.calendar, 'Área Comum', 'espacos'],
-    ['adm-emergencia', Icons.phone, 'Contato de Emergência', 'emergencia'],
-    ['adm-equipe', Icons.users, 'Equipe / Vistoriadores', 'equipe'],
-    ['adm-agenda', Icons.calendar, 'Agenda de Vistorias', 'agenda'],
-    ['adm-pendencias', Icons.wrench, 'Pendências', 'pendencias'],
-    ['adm-chamados', Icons.megaphone, 'Chamados de Moradores', 'chamados'],
-    ['adm-documentos', Icons.doc, 'Documentos', 'documentos'],
-    ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio']
+  const groups = [
+    {
+      label: isInsp ? 'Painel do Vistoriador' : 'Visão Geral',
+      items: [
+        ['adm-dashboard', Icons.home, 'Dashboard Geral', 'dashboard']
+      ]
+    },
+    {
+      label: 'Cadastros',
+      items: [
+        ['adm-condominios', Icons.building, 'Condomínios', 'condominios'],
+        ['adm-condominos', Icons.users, 'Moradores', 'condominos'],
+        ['adm-areas-comuns', Icons.calendar, 'Área Comum', 'espacos'],
+        ['adm-equipe', Icons.users, 'Equipe / Vistoriadores', 'equipe']
+      ]
+    },
+    {
+      label: 'Operação e Vistorias',
+      items: [
+        ['adm-agenda', Icons.calendar, 'Agenda de Vistorias', 'agenda'],
+        ['adm-vistoria', Icons.clipboard, 'Executar Vistoria', 'vistoria'],
+        ['adm-pendencias', Icons.wrench, 'Pendências', 'pendencias'],
+        ['adm-chamados', Icons.megaphone, 'Chamados de Moradores', 'chamados']
+      ]
+    },
+    {
+      label: 'Documentos e Comunicação',
+      items: [
+        ['adm-documentos', Icons.doc, 'Documentos', 'documentos'],
+        ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio'],
+        ['adm-emergencia', Icons.phone, 'Contato de Emergência', 'emergencia']
+      ]
+    }
   ];
-  const items = allItems.filter(([, , , perm]) => hasAdminPermission(perm));
-  return `
-    <div class="sidebar-section-label">${isInsp ? 'Menu do Vistoriador' : 'Menu da Gestão'}</div>
-    ${items.map(([id, icon, label]) => `
-      <button class="sidebar-link ${s === id ? 'active' : ''}" onclick="navigateAdmin('${id}')">
-        ${icon} <span>${label}</span>
-      </button>
-    `).join('')}
-  `;
+
+  return groups.map(g => {
+    const allowed = g.items.filter(([, , , perm]) => hasAdminPermission(perm));
+    if (allowed.length === 0) return '';
+    return `
+      <div class="sidebar-section-label">${g.label}</div>
+      ${allowed.map(([id, icon, label]) => `
+        <button class="sidebar-link ${s === id ? 'active' : ''}" onclick="navigateAdmin('${id}')">
+          <span class="sidebar-ico">${icon}</span><span>${label}</span>
+        </button>
+      `).join('')}
+    `;
+  }).join('');
 }
 export function renderResidentMobileNav() {
   const s = AppState.residentScreen;
