@@ -8,7 +8,9 @@ const State = {
   sb: null,
   session: null,
   loading: false,
-  tab: 'clientes', // 'clientes' | 'whatsapp' | 'historico'
+  tab: 'clientes', // 'clientes' | 'codigos' | 'whatsapp' | 'qrcodes' | 'historico'
+  qrTab: 'home',
+  qrPosterModal: null,
   filter: 'todos', // 'todos' | 'trial' | 'em_dia' | 'vence_breve' | 'debito' | 'pausados'
   search: '',
   managers: [],
@@ -1179,6 +1181,118 @@ function renderCodigosTab() {
   `;
 }
 
+function getPlatformBaseUrl() {
+  if (typeof window !== 'undefined' && window.location && /^https?:/.test(window.location.protocol)) {
+    const cleanPath = String(window.location.pathname || '/').replace(/\/gerenciamentoclientes\/?.*$/i, '');
+    return `${window.location.origin}${cleanPath}`.replace(/\/+$/, '');
+  }
+  return 'https://procondominios.com.br';
+}
+
+function buildAdminQrDataUrl(text, cellSize = 7) {
+  const value = String(text || '').trim();
+  if (!value) return '';
+  if (typeof window !== 'undefined' && typeof window.qrcode === 'function') {
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(value);
+      qr.make();
+      return qr.createDataURL(cellSize, 4);
+    } catch (e) {}
+  }
+  const px = cellSize * 40;
+  return `https://api.qrserver.com/v1/create-qr-code/?size=${px}x${px}&data=${encodeURIComponent(value)}`;
+}
+
+function copyAdminQrUrl(url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => showToast('Link copiado!'));
+  } else {
+    showToast(url);
+  }
+}
+
+function downloadAdminQrCode(url, filename = 'qrcode-procondominios.gif') {
+  const dataUrl = buildAdminQrDataUrl(url, 8);
+  if (!dataUrl) return;
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  a.target = '_blank';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast('Download do QR Code iniciado!');
+}
+
+function renderQrCodesTab() {
+  const baseUrl = getPlatformBaseUrl();
+  const options = [
+    { id: 'home', label: '🌐 Página Inicial (Novo Cliente)', title: 'Conheça a Plataforma ProCondominios', sub: 'Aponte a câmera do celular para conhecer a plataforma ProCondominios.', url: `${baseUrl}/` },
+    { id: 'signup', label: '📝 Criar Conta de Síndico', title: 'Crie sua Conta no ProCondominios', sub: 'Escaneie para cadastrar sua conta de Síndico / Gestor.', url: `${baseUrl}/?portal=admin&modo=signup` },
+    { id: 'planos', label: '💎 Planos e Assinatura', title: 'Planos ProCondominios', sub: 'Escaneie para ver os planos e valores da plataforma.', url: `${baseUrl}/?secao=planos` },
+    { id: 'calculadora', label: '🧮 Calculadora de Plano', title: 'Calculadora de Plano Ideal', sub: 'Escaneie para simular condomínios, unidades e descontos.', url: `${baseUrl}/?secao=calculadora` },
+    { id: 'resident', label: '🏠 Portal do Condômino', title: 'Portal do Condômino', sub: 'Escaneie para acessar comunicados, documentos, reservas e chamados.', url: `${baseUrl}/?portal=resident` }
+  ];
+  const current = options.find(o => o.id === State.qrTab) || options[0];
+  const qrSrc = buildAdminQrDataUrl(current.url, 7);
+
+  return `
+    <div class="card" style="max-width:720px;margin:0 auto;text-align:center;padding:28px 24px;">
+      <span class="badge badge-slate" style="background:#dbeafe;color:#1e40af;margin-bottom:8px;">Central Exclusiva Admin · QR Codes da Plataforma</span>
+      <h3 style="font-size:20px;font-weight:800;margin:4px 0 6px;">Direcionar Novo Cliente para a Plataforma</h3>
+      <p style="font-size:13.5px;color:#475569;margin:0 0 18px;">
+        Escolha o destino abaixo para mostrar o QR Code na tela, baixar a imagem ou imprimir o cartaz A4.
+      </p>
+
+      <div class="filter-pills" style="justify-content:center;margin-bottom:20px;">
+        ${options.map(o => `
+          <button class="pill ${current.id === o.id ? 'active' : ''}" onclick="State.qrTab='${o.id}';render()">${o.label}</button>
+        `).join('')}
+      </div>
+
+      <div style="display:inline-block;padding:18px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:18px;margin-bottom:14px;">
+        <img src="${qrSrc}" alt="${escapeHtml(current.title)}" style="width:230px;height:230px;display:block;background:#fff;border-radius:10px;padding:6px;" />
+      </div>
+
+      <div style="font-size:15px;font-weight:800;margin-bottom:4px;">${escapeHtml(current.title)}</div>
+      <div style="font-size:12px;color:#64748b;word-break:break-all;margin-bottom:18px;">${escapeHtml(current.url)}</div>
+
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button class="btn btn-outline" onclick="copyAdminQrUrl('${escapeHtml(current.url)}')">📋 Copiar Link</button>
+        <button class="btn btn-outline" onclick="downloadAdminQrCode('${escapeHtml(current.url)}', 'qrcode-procondominios-${current.id}.gif')">⬇️ Baixar QR Code</button>
+        <button class="btn btn-primary" onclick="State.qrPosterModal={title:'${escapeHtml(current.title)}',sub:'${escapeHtml(current.sub)}',url:'${escapeHtml(current.url)}'};render()">🖨️ Imprimir Cartaz A4</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderQrPosterModal() {
+  const m = State.qrPosterModal;
+  if (!m) return '';
+  const qrSrc = buildAdminQrDataUrl(m.url, 8);
+  return `
+    <div class="modal-backdrop" onclick="if(event.target===this){State.qrPosterModal=null;render();}">
+      <div class="modal" style="max-width:560px;text-align:center;">
+        <div style="border:2px solid #0f172a;border-radius:16px;padding:24px 18px;background:#fff;">
+          <div style="font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:#2563eb;margin-bottom:6px;">ProCondominios</div>
+          <h2 style="font-size:22px;font-weight:800;color:#0f172a;margin:0 0 8px;">${escapeHtml(m.title)}</h2>
+          <p style="font-size:13.5px;color:#475569;margin:0 0 18px;line-height:1.5;">${escapeHtml(m.sub)}</p>
+          <div style="display:inline-block;padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;margin-bottom:16px;">
+            <img src="${qrSrc}" alt="QR Code" style="width:240px;height:240px;display:block;" />
+          </div>
+          <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:4px;">Aponte a câmera do celular para acessar</div>
+          <div style="font-size:11.5px;color:#64748b;word-break:break-all;">${escapeHtml(m.url)}</div>
+        </div>
+        <div class="no-print" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" class="btn btn-outline" onclick="State.qrPosterModal=null;render()">Fechar</button>
+          <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const root = document.getElementById('app');
   if (!root) return;
@@ -1198,6 +1312,7 @@ function render() {
         <button class="nav-tab ${State.tab === 'clientes' ? 'active' : ''}" onclick="State.tab='clientes';render()">👥 Clientes & Assinaturas</button>
         <button class="nav-tab ${State.tab === 'codigos' ? 'active' : ''}" onclick="State.tab='codigos';render()">🎟️ Códigos de Liberação</button>
         <button class="nav-tab ${State.tab === 'whatsapp' ? 'active' : ''}" onclick="State.tab='whatsapp';render()">📲 Automação & Régua</button>
+        <button class="nav-tab ${State.tab === 'qrcodes' ? 'active' : ''}" onclick="State.tab='qrcodes';render()">📱 QR Codes</button>
         <button class="nav-tab ${State.tab === 'historico' ? 'active' : ''}" onclick="State.tab='historico';render()">📜 Histórico</button>
         <button class="nav-tab" onclick="loadDashboard()">🔄 Atualizar</button>
         <a class="nav-tab" href="../index.html" style="text-decoration:none;">🏠 Plataforma</a>
@@ -1206,11 +1321,12 @@ function render() {
     </header>
     <main class="container">
       ${State.loading ? `<div style="margin-bottom:12px;font-size:13px;font-weight:600;color:#2563eb;">⏳ Sincronizando com Supabase...</div>` : ''}
-      ${State.tab === 'clientes' ? renderClientesTab() : State.tab === 'codigos' ? renderCodigosTab() : State.tab === 'whatsapp' ? renderWhatsAppTab() : renderHistoricoTab()}
+      ${State.tab === 'clientes' ? renderClientesTab() : State.tab === 'codigos' ? renderCodigosTab() : State.tab === 'whatsapp' ? renderWhatsAppTab() : State.tab === 'qrcodes' ? renderQrCodesTab() : renderHistoricoTab()}
     </main>
     ${renderEditModal()}
     ${renderSupportModal()}
     ${renderPasswordResetModal()}
+    ${renderQrPosterModal()}
     ${State.toast ? `<div class="toast">${escapeHtml(State.toast)}</div>` : ''}
   `;
 }

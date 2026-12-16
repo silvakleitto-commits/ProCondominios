@@ -7,7 +7,6 @@ import { renderAdmDocumentos } from './modules/documents.js';
 import { renderAdmEmergencia } from './modules/emergency.js';
 import { renderAdmAgenda, renderAdmVistoria } from './modules/inspections.js';
 import { renderAdmPendencias } from './modules/pendings.js';
-import { renderAdmQRCodes } from './modules/qrcodes.js';
 import { renderAdmRelatorio } from './modules/reports.js';
 import { renderResidentViewport } from './modules/resident.js';
 import { renderAdmCondominos } from './modules/residents.js';
@@ -225,8 +224,7 @@ export function renderAdminSidebarLinks() {
     ['adm-pendencias', Icons.wrench, 'Pendências', 'pendencias'],
     ['adm-chamados', Icons.megaphone, 'Chamados de Moradores', 'chamados'],
     ['adm-documentos', Icons.doc, 'Documentos', 'documentos'],
-    ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio'],
-    ['adm-qrcodes', Icons.qr, 'QR Codes', 'qrcodes']
+    ['adm-relatorio', Icons.doc, 'Relatórios em PDF', 'relatorio']
   ];
   const items = allItems.filter(([, , , perm]) => hasAdminPermission(perm));
   return `
@@ -312,7 +310,6 @@ export function renderAdminViewport() {
     case 'adm-chamados': content = hasAdminPermission('chamados') ? renderAdmChamados() : renderAdmDashboard(); break;
     case 'adm-documentos': content = hasAdminPermission('documentos') ? renderAdmDocumentos() : renderAdmDashboard(); break;
     case 'adm-relatorio': content = hasAdminPermission('relatorio') ? renderAdmRelatorio() : renderAdmDashboard(); break;
-    case 'adm-qrcodes': content = hasAdminPermission('qrcodes') ? renderAdmQRCodes() : renderAdmDashboard(); break;
     default: content = renderAdmDashboard();
   }
   return banner + content;

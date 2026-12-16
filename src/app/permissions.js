@@ -5,7 +5,7 @@ export function isInspectorUser() {
 }
 export function hasAdminPermission(permKey) {
   if (!isInspectorUser()) return true;
-  if (['condominios', 'condominos', 'equipe', 'documentos', 'comunicados', 'espacos', 'emergencia', 'qrcodes'].includes(permKey)) {
+  if (['condominios', 'condominos', 'equipe', 'documentos', 'comunicados', 'espacos', 'emergencia'].includes(permKey)) {
     return false;
   }
   const perms = AppState.db.currentUser?.admin?.permissions || {};

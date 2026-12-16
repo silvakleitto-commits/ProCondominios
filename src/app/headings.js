@@ -38,8 +38,7 @@ export function getAdminPageHeading() {
     'adm-pendencias': 'Controle de Pendências e Não-Conformidades',
     'adm-chamados': 'Central de Chamados dos Moradores',
     'adm-documentos': 'Documentos e Atas',
-    'adm-relatorio': 'Central de Relatórios em PDF',
-    'adm-qrcodes': 'Central de QR Codes'
+    'adm-relatorio': 'Central de Relatórios em PDF'
   };
   return map[AppState.adminScreen] || 'Painel da Administradora';
 }

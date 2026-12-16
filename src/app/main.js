@@ -35,7 +35,7 @@ export function activateCore() {
       loadScript(VENDOR_URLS.xlsx),
       loadScript(VENDOR_URLS.qrcode)
     ]).then(() => {
-      if (!AppState.activeModal && ['adm-qrcodes', 'adm-condominos', 'adm-relatorio'].includes(AppState.adminScreen)) {
+      if (!AppState.activeModal && ['adm-condominos', 'adm-relatorio'].includes(AppState.adminScreen)) {
         renderAll();
       }
     }).catch(e => {
