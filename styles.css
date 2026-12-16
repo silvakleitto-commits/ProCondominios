@@ -1373,6 +1373,8 @@ textarea.form-control {
   background: #ffffff;
   color: #0f172a;
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 .lp-container {
@@ -2539,6 +2541,43 @@ textarea.form-control {
   }
   .lp-mock-grid-4 {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .lp-container {
+    padding: 0 14px;
+  }
+  .lp-nav-inner {
+    height: auto;
+    min-height: 64px;
+    padding: 8px 0;
+    gap: 8px;
+  }
+  .lp-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .lp-brand-icon {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+  .lp-brand strong {
+    font-size: 15px;
+  }
+  .lp-brand span {
+    font-size: 10px;
+  }
+  .lp-nav-actions {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .lp-btn-ghost,
+  .lp-btn-emerald {
+    padding: 7px 10px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 }
 
