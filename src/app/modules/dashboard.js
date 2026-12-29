@@ -68,7 +68,7 @@ export function renderAdmDashboard() {
       </div>
     ` : ''}
 
-    <div class="kpi-grid-4x2">
+    <div class="kpi-grid-4x2 ${isInsp ? 'kpi-grid-3' : ''}">
       ${!isInsp ? `
         <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-condominios')">
           <div class="kpi-top-row">
@@ -90,10 +90,10 @@ export function renderAdmDashboard() {
 
         <div class="kpi-card kpi-card-modern" onclick="navigateAdmin('adm-condominios')">
           <div class="kpi-top-row">
-            <span class="kpi-label-txt">Unidades (${totalUnits})</span>
+            <span class="kpi-label-txt">Unidades</span>
             <span class="kpi-icon-badge tone-amber">${Icons.key}</span>
           </div>
-          <div class="kpi-number">${occupiedUnits}</div>
+          <div class="kpi-number">${totalUnits}</div>
           <div class="kpi-sub kpi-split-sub">
             <span style="color:#059669;font-weight:600;">✓ ${occupiedUnits} ocupadas</span>
             <span style="color:#d97706;font-weight:600;">• ${vacantUnits} vazias</span>

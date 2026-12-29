@@ -101,7 +101,7 @@ export function renderAdmChamados() {
     ${filtered.length === 0 ? `
       <div class="empty-state-box">
         <div class="empty-icon">🛠️</div>
-        <h4>Nenhum chamado registrado</h4>
+        <h4>${AppState.admTicketsTab === 'Em andamento' ? 'Nenhum chamado em andamento' : AppState.admTicketsTab === 'Concluídos' ? 'Nenhum chamado concluído' : 'Nenhum chamado em aberto'}</h4>
         <p>Solicitações enviadas pelos moradores ou ordens de serviço internas aparecerão aqui.</p>
         <button class="btn-solid-sm" onclick="openAdminNewTicketModal()">+ Abrir Chamado</button>
       </div>
@@ -213,7 +213,13 @@ export function openTicketModal(side, ticketId) {
         `).join('')}
       </div>
 
-      ${isAdmin ? `
+      ${isAdmin ? (t.status === 'Concluído' ? `
+        <div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-bottom:4px;">
+          <div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 12px;border-radius:10px;font-size:12.5px;font-weight:700;">
+            ✓ Chamado concluído — edição de status, prioridade e prazo encerrada.
+          </div>
+        </div>
+      ` : `
         <div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-bottom:12px;">
           <label class="form-label">Classificar Prioridade e Definir Prazo (oculta prioridade ao morador)</label>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
@@ -232,7 +238,7 @@ export function openTicketModal(side, ticketId) {
             <button class="btn-solid-sm" style="background:#059669;" onclick="updateTicketStatus('${t.id}', 'Concluído')">✓ Concluir Chamado</button>
           </div>
         </div>
-      ` : ''}
+      `) : ''}
     `
   };
   renderAll();
@@ -240,6 +246,10 @@ export function openTicketModal(side, ticketId) {
 export function classifyAndSetTicketDeadline(ticketId) {
   const t = AppState.db.tickets.find(x => x.id === ticketId);
   if (!t) return;
+  if (t.status === 'Concluído') {
+    showToast('Chamados concluídos não podem ser alterados.');
+    return;
+  }
   const newPrio = document.getElementById('ticketPrioSelect')?.value || 'Média';
   const deadline = document.getElementById('ticketDeadlineInput')?.value.trim() || '24h para a conclusão';
 
@@ -280,6 +290,10 @@ export function classifyAndSetTicketDeadline(ticketId) {
 export function updateTicketStatus(ticketId, newStatus) {
   const t = AppState.db.tickets.find(x => x.id === ticketId);
   if (!t) return;
+  if (t.status === 'Concluído') {
+    showToast('Chamados concluídos não podem ser alterados.');
+    return;
+  }
   t.status = newStatus;
   if (!Array.isArray(t.history)) t.history = [];
   t.history.push({

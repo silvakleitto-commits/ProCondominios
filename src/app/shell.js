@@ -130,7 +130,7 @@ export function renderAppShell() {
             <span>${isRes ? residentSubtitle : adminRoleLabel}</span>
           </div>
 
-          ${!isRes ? `
+          ${!isRes && !isInspectorUser() ? `
             <button class="sidebar-link" onclick="clearAllData()" style="color:#fca5a5;">
               🗑️ Limpar Dados Locais
             </button>

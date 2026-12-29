@@ -367,13 +367,19 @@ function buildAuditAndAcceptanceHtml(ins) {
     `;
   };
 
+  const isCompleted = String(ins?.status || '').startsWith('Concluída');
+  const fallbackVerifCode = isCompleted
+    ? `VER-${String(ins?.id || 'LAUDO').replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`
+    : 'Aguardando conclusão';
+  const effectiveVerificationCode = audit.verificationCode || fallbackVerifCode;
+
   return `
     <div class="print-audit-box">
       <h3 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:#0f172a;">
         Trilha de Auditoria e Aceite Digital
       </h3>
       <div class="print-audit-meta">
-        <div><strong>Código Verificador:</strong> ${escapeAttr(audit.verificationCode || 'Aguardando conclusão')}</div>
+        <div><strong>Código Verificador:</strong> ${escapeAttr(effectiveVerificationCode)}</div>
         <div><strong>Vistoriador:</strong> ${escapeAttr(audit.inspectorName || ins.inspector || '-')}${audit.inspectorEmail ? ` (${escapeAttr(audit.inspectorEmail)})` : ''}</div>
         <div><strong>Conclusão:</strong> ${escapeAttr(audit.completedAtLocal || ins.date || '-')}${audit.completedAt ? ` · UTC ${escapeAttr(audit.completedAt)}` : ''}</div>
       </div>

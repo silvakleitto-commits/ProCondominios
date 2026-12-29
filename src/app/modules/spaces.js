@@ -175,14 +175,14 @@ export function renderAdmAreasComuns() {
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
                 <div>
                   <h4 style="font-size:15px;font-weight:700;color:#0f172a;">📅 ${sp.name}</h4>
-                  <p style="font-size:12.5px;color:#475569;margin-top:3px;">${sp.subtitle || 'Área comum'}</p>
+                  <p style="font-size:12.5px;color:#475569;margin-top:3px;">${/^\d+$/.test(String(sp.subtitle || '').trim()) ? `${String(sp.subtitle).trim()} pessoas` : (sp.subtitle || 'Área comum')}</p>
                   <p style="font-size:12px;color:#64748b;margin-top:6px;">🏢 ${sp.condoName || 'Todos'} · Taxa: <strong>${sp.fee || 'Gratuito'}</strong></p>
                 </div>
                 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
                   <span class="status-badge info">${(sp.reservations || []).length} reserva(s)</span>
                   <div style="display:flex;gap:6px;">
                     <button class="btn-outline-sm" style="padding:3px 8px;font-size:11px;" onclick="event.stopPropagation(); openEditSpaceModal('${sp.id}');">✏️ Editar</button>
-                    <button class="btn-outline-sm" style="padding:3px 8px;font-size:11px;color:#dc2626;border-color:#fecaca;" onclick="event.stopPropagation(); deleteSpace('${sp.id}');">🗑️</button>
+                    <button class="btn-outline-sm" style="padding:4px 9px;font-size:12px;color:#b91c1c;border-color:#fca5a5;background:#fef2f2;" onclick="event.stopPropagation(); deleteSpace('${sp.id}');" title="Excluir área comum">🗑️</button>
                   </div>
                   <span style="font-size:11.5px;font-weight:700;color:#2563eb;">Abrir Calendário →</span>
                 </div>

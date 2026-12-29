@@ -188,9 +188,14 @@ export function openCompletedInspectionModal(insId, isMaximized = false) {
   const conformity = totalItems > 0 ? Math.round((checkedItems / totalItems) * 100) : 0;
   const allOk = totalItems > 0 && uncheckedItems.length === 0;
   const originLabel = `Vistoria ${ins.date} (${ins.id})`;
-  const relatedPendings = (AppState.db.pendings || []).filter(p =>
-    p.origin === originLabel || (p.condoName === ins.condoName && uncheckedItems.some(u => p.title === `Pendência: ${u.name}`))
-  );
+  const exactOriginPendings = (AppState.db.pendings || []).filter(p => p.origin === originLabel);
+  const relatedPendings = exactOriginPendings.length > 0
+    ? exactOriginPendings
+    : (AppState.db.pendings || []).filter(p =>
+        p.condoName === ins.condoName &&
+        !String(p.origin || '').includes('(vis-') &&
+        uncheckedItems.some(u => p.title === `Pendência: ${u.name}`)
+      );
   const photos = ins.photos || [];
 
   AppState.activeModal = {
@@ -202,7 +207,7 @@ export function openCompletedInspectionModal(insId, isMaximized = false) {
       </button>
     `,
     html: `
-      <div style="${isMaximized ? 'overflow-y:auto;flex:1;padding-right:4px;' : 'max-height:68vh;overflow-y:auto;padding-right:4px;'}">
+      <div style="padding-right:2px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;border-radius:10px;background:${allOk ? '#ecfdf5' : '#fffbeb'};border:1px solid ${allOk ? '#a7f3d0' : '#fde68a'};margin-bottom:14px;">
           <div>
             <div style="font-size:14px;font-weight:800;color:${allOk ? '#065f46' : '#92400e'};">
@@ -290,10 +295,10 @@ export function openCompletedInspectionModal(insId, isMaximized = false) {
         `}
       </div>
 
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid #f1f5f9;flex-wrap:wrap;">
-        <button class="btn-outline-sm" onclick="openInspectionAcceptanceModal('${ins.id}')">✍️ Aceite Digital</button>
-        <button class="btn-outline-sm" onclick="closeModal(); AppState.activeInspectionId='${ins.id}'; AppState.adminScreen='adm-relatorio'; renderAll(); exportInspectionReportPDF();">📄 Imprimir / PDF</button>
-        <button class="btn-primary-blue" onclick="closeModal()">Fechar</button>
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #f1f5f9;flex-wrap:wrap;">
+        <button class="btn-outline-sm" style="white-space:nowrap;" onclick="openInspectionAcceptanceModal('${ins.id}')">✍️ Aceite Digital</button>
+        <button class="btn-outline-sm" style="white-space:nowrap;" onclick="closeModal(); AppState.activeInspectionId='${ins.id}'; AppState.adminScreen='adm-relatorio'; renderAll(); exportInspectionReportPDF();">📄 Imprimir / PDF</button>
+        <button class="btn-primary-blue" style="width:auto;padding:8px 18px;white-space:nowrap;" onclick="closeModal()">Fechar</button>
       </div>
     `
   };
@@ -363,15 +368,17 @@ export function renderAdmAgenda() {
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto;max-width:100%;">
                   <span class="status-badge ${ins.status === 'Concluída' ? 'paid' : completed ? 'info' : 'open'}">${ins.status}</span>
-                  <button
-                    type="button"
-                    class="btn-outline-sm"
-                    style="color:#dc2626;border-color:#fecaca;padding:6px 10px;"
-                    onclick="event.stopPropagation(); deleteScheduledInspection('${ins.id}')"
-                    title="Excluir vistoria"
-                  >
-                    🗑️
-                  </button>
+                  ${!isInspectorUser() ? `
+                    <button
+                      type="button"
+                      class="btn-outline-sm"
+                      style="color:#dc2626;border-color:#fecaca;padding:6px 10px;"
+                      onclick="event.stopPropagation(); deleteScheduledInspection('${ins.id}')"
+                      title="Excluir vistoria"
+                    >
+                      🗑️
+                    </button>
+                  ` : ''}
                 </div>
               </div>
             </div>
@@ -755,7 +762,7 @@ export function completeInspection(insId) {
   if (!ins) return;
   if (isInspectionCompleted(ins)) {
     showToast('Esta vistoria já foi concluída.');
-    AppState.adminScreen = 'adm-relatorio';
+    AppState.adminScreen = isInspectorUser() ? 'adm-agenda' : 'adm-relatorio';
     renderAll();
     return;
   }
@@ -784,7 +791,7 @@ export function completeInspection(insId) {
   window.CondoData.saveDB(AppState.db);
   syncInspectionCloud(ins);
   showToast('Vistoria finalizada! Relatório e pendências atualizados.');
-  AppState.adminScreen = 'adm-relatorio';
+  AppState.adminScreen = isInspectorUser() ? 'adm-agenda' : 'adm-relatorio';
   renderAll();
 }
 export function openAddChecklistItemModal(insId) {
@@ -1022,7 +1029,7 @@ export function saveVistoriaPhoto(insId) {
       subtitle: `Irregularidade registrada por foto na vistoria (${ins.type})`,
       condoName: ins.condoName,
       priority: 'Média',
-      origin: `Vistoria ${ins.date} (Foto)`
+      origin: `Vistoria ${ins.date} (${ins.id})`
     });
   }
 

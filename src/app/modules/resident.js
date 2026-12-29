@@ -32,7 +32,7 @@ export function renderResHome() {
       <h3>Serviços do Condomínio</h3>
     </div>
 
-    <div class="shortcut-grid">
+    <div class="shortcut-grid" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));">
       <div class="shortcut-card" onclick="navigateResident('res-novo-chamado')">
         <div class="shortcut-icon blue">${Icons.wrench}</div>
         <span>Abrir Novo Chamado</span>
@@ -41,9 +41,13 @@ export function renderResHome() {
         <div class="shortcut-icon amber">${Icons.clipboard}</div>
         <span>Meus Chamados</span>
       </div>
+      <div class="shortcut-card" onclick="navigateResident('res-documentos')">
+        <div class="shortcut-icon blue">${Icons.doc}</div>
+        <span>Documentos</span>
+      </div>
       <div class="shortcut-card" onclick="navigateResident('res-vistorias')">
-        <div class="shortcut-icon purple">${Icons.doc}</div>
-        <span>Relatórios de Vistoria</span>
+        <div class="shortcut-icon purple">${Icons.clipboard}</div>
+        <span>Relatórios de Vistorias</span>
       </div>
       ${hasSpaces ? `
         <div class="shortcut-card" onclick="navigateResident('res-reservas')">
@@ -209,9 +213,9 @@ export async function submitNewResidentTicket(e) {
   const condoName = user.condoName || AppState.db.condos.find(c => c.id === user.condoId)?.name || AppState.db.condos[0]?.name || 'Condomínio';
   const unit = user.unit || 'Unidade não informada';
 
-  const num = 1000 + AppState.db.tickets.length + 1;
-  const newTicketId = `#CH-${num}`;
-  const newPendingId = `pend-${Date.now()}`;
+  const uniqSuffix = `${Date.now().toString(36).toUpperCase().slice(-4)}${Math.floor(10 + Math.random() * 90)}`;
+  const newTicketId = `#CH-${uniqSuffix}`;
+  const newPendingId = `pend-${Date.now()}-${Math.floor(10 + Math.random() * 90)}`;
   const today = todayFormatted();
 
   const newTicket = {
@@ -247,10 +251,6 @@ export async function submitNewResidentTicket(e) {
     linkedTicketId: newTicketId
   };
 
-  AppState.db.tickets.unshift(newTicket);
-  AppState.db.pendings.unshift(newPending);
-  window.CondoData.saveDB(AppState.db);
-
   if (window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
     const resAuth = AppState.db.session.residentAuth;
     const sb = window.CondoCloud.getSupabaseClient();
@@ -272,12 +272,18 @@ export async function submitNewResidentTicket(e) {
           p_short_date: newTicket.shortDate,
           p_photos: newTicket.photos
         });
-        if (error) console.error('Erro RPC resident_create_ticket:', error);
+        if (error) {
+          console.error('Erro RPC resident_create_ticket:', error);
+          showToast(`Erro ao enviar chamado: ${error.message || 'Tente novamente.'}`);
+          return;
+        }
       } catch (err) {
         console.error('Erro ao enviar chamado para nuvem:', err);
+        showToast('Erro de conexão ao enviar chamado. Tente novamente.');
+        return;
       }
     } else {
-      syncAdminRow('tickets', {
+      const tRes = await syncAdminRow('tickets', {
         id: newTicket.id,
         title: newTicket.title,
         category: newTicket.category,
@@ -295,7 +301,11 @@ export async function submitNewResidentTicket(e) {
         photos: newTicket.photos,
         history: newTicket.history
       });
-      syncAdminRow('pendings', {
+      if (!tRes?.ok) {
+        showToast(`Erro ao enviar chamado: ${tRes?.error || 'Falha ao salvar.'}`);
+        return;
+      }
+      const pRes = await syncAdminRow('pendings', {
         id: newPending.id,
         title: newPending.title,
         subtitle: newPending.subtitle,
@@ -306,8 +316,15 @@ export async function submitNewResidentTicket(e) {
         origin: newPending.origin,
         linked_ticket_id: newPending.linkedTicketId
       });
+      if (!pRes?.ok) {
+        showToast(`Chamado salvo, mas falha ao vincular pendência: ${pRes?.error || 'Tente novamente.'}`);
+      }
     }
   }
+
+  AppState.db.tickets.unshift(newTicket);
+  AppState.db.pendings.unshift(newPending);
+  window.CondoData.saveDB(AppState.db);
 
   AppState.draftPhotos = [];
   AppState.draftTicket = null;
@@ -353,7 +370,7 @@ export function renderResMeusChamados() {
     ${filtered.length === 0 ? `
       <div class="empty-state-box">
         <div class="empty-icon">🔧</div>
-        <h4>Nenhum chamado registrado</h4>
+        <h4>${AppState.myTicketsTab === 'Em andamento' ? 'Nenhum chamado em andamento' : AppState.myTicketsTab === 'Concluídos' ? 'Nenhum chamado concluído' : 'Nenhum chamado em aberto'}</h4>
         <p>Abra um chamado para reportar problemas ou solicitar manutenção no condomínio.</p>
         <button class="btn-solid-sm" onclick="navigateResident('res-novo-chamado')">+ Abrir Chamado</button>
       </div>
@@ -364,7 +381,7 @@ export function renderResMeusChamados() {
           let badgeIcon = '⏳';
           if (t.status === 'Em andamento') { badgeClass = 'open'; badgeIcon = '🔔'; }
           if (t.status === 'Concluído') { badgeClass = 'paid'; badgeIcon = '✓'; }
-          const dlInfo = getTicketDeadlineInfo(t);
+          const dlInfo = t.status === 'Concluído' ? { deadline: '', extendedText: '' } : getTicketDeadlineInfo(t);
 
           return `
             <div class="app-card clickable" onclick="openTicketModal('resident', '${t.id}')">
@@ -618,7 +635,7 @@ export function renderResReservas() {
           </div>
           <div style="flex:1;">
             <h4 style="font-size:15px;font-weight:700;color:#0f172a;">${sp.name}</h4>
-            <p style="font-size:12.5px;color:#64748b;margin:3px 0 6px;">${sp.subtitle} · ${sp.fee}</p>
+            <p style="font-size:12.5px;color:#64748b;margin:3px 0 6px;">${/^\d+$/.test(String(sp.subtitle || '').trim()) ? `${String(sp.subtitle).trim()} pessoas` : sp.subtitle} · ${sp.fee}</p>
             <p style="font-size:12px;color:#059669;margin-bottom:10px;">${(sp.reservations || []).length} reserva(s) agendada(s)</p>
             <button class="btn-solid-sm" onclick="openSpaceReserveModal('${sp.id}')">
               Agendar Reserva

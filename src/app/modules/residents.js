@@ -228,9 +228,9 @@ export function renderAdmCondominos() {
       </div>
 
       ${hasCondos ? `
-        <button class="btn-solid-sm" onclick="openNewResidentModal()">+ Cadastrar Morador</button>
+        <button class="btn-solid-sm" style="white-space:nowrap;flex-shrink:0;" onclick="openNewResidentModal()">+ Cadastrar Morador</button>
       ` : `
-        <button class="btn-solid-sm" onclick="openNewCondoModal()">+ Cadastrar Condomínio Primeiro</button>
+        <button class="btn-solid-sm" style="white-space:nowrap;flex-shrink:0;" onclick="openNewCondoModal()">+ Cadastrar Condomínio Primeiro</button>
       `}
     </div>
 

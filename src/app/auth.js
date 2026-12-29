@@ -190,7 +190,8 @@ function applyTeamMemberLoginCloud(cloudRes, cleanCpf, formattedCpf, password) {
   } else {
     const fullName = cloudRes.resident.fullName || 'Vistoriador';
     AppState.db.currentUser.admin = {
-      id: cloudRes.resident.id,
+      id: cloudRes.resident.syndic_id || cloudRes.resident.id,
+      delegateId: cloudRes.resident.id,
       name: fullName.split(' ')[0],
       fullName,
       cpf: cleanCpf,
@@ -207,7 +208,7 @@ function applyTeamMemberLoginCloud(cloudRes, cleanCpf, formattedCpf, password) {
       },
       dateLabel: getTodayLabel()
     };
-    AppState.db.session.teamAdminAuth = null;
+    AppState.db.session.teamAdminAuth = { cpf: formattedCpf, password, role: 'inspector' };
     AppState.adminScreen = getFirstAllowedAdminScreen();
   }
 
@@ -489,9 +490,9 @@ export async function handleUnifiedLoginSubmit(e) {
   showToast(`Bem-vindo, ${AppState.db.currentUser.resident.name}!`);
   renderAll();
 }
-export function logoutSession() {
+export async function logoutSession() {
   if (window.CondoCloud) {
-    window.CondoCloud.logoutCloud();
+    await window.CondoCloud.logoutCloud();
     if (window.CondoCloud.isCloudEnabled()) {
       AppState.db.condos = [];
       AppState.db.residents = [];

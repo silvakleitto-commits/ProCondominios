@@ -74,6 +74,12 @@ export function syncAdminRow(table, row) {
     showToast('Modo Espião (somente leitura): alterações não são gravadas na conta do gestor.');
     return Promise.resolve({ ok: false, error: 'Modo Espião (somente leitura).' });
   }
+  const notifyCloudFailure = (res) => {
+    if (res && res.ok === false && !res.localOnly) {
+      showToast(`Erro ao salvar no servidor (${table}): ${res.error || 'Tente novamente.'}`);
+    }
+    return res;
+  };
   const teamAuth = AppState.db.session?.teamAdminAuth;
   if (teamAuth?.cpf && teamAuth?.password && window.CondoCloud && window.CondoCloud.isCloudEnabled()) {
     return window.CondoCloud.teamAdminUpsertRowCloud({
@@ -81,13 +87,13 @@ export function syncAdminRow(table, row) {
       password: teamAuth.password,
       table,
       row
-    });
+    }).then(notifyCloudFailure);
   }
   const syndicId = AppState.db.currentUser.admin?.id;
   if (!syndicId || !window.CondoCloud || !window.CondoCloud.isCloudEnabled()) {
     return Promise.resolve({ ok: true, localOnly: true });
   }
-  return window.CondoCloud.upsertRowCloud(table, { ...row, syndic_id: syndicId });
+  return window.CondoCloud.upsertRowCloud(table, { ...row, syndic_id: syndicId }).then(notifyCloudFailure);
 }
 export function syncDeleteAdminRow(table, id) {
   if (AppState.impersonatingManagerId) {

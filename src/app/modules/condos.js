@@ -67,7 +67,7 @@ export function renderAdmCondominios() {
                 <div>
                   <h4 style="font-size:15px;font-weight:700;color:#0f172a;">${c.name}</h4>
                   <p style="font-size:12.5px;color:#64748b;">${c.city}</p>
-                  <p style="font-size:12.5px;font-weight:600;color:#334155;margin-top:3px;">${c.units} unidades · Síndico: ${c.syndic}</p>
+                  <p style="font-size:12.5px;font-weight:600;color:#334155;margin-top:3px;">${c.units} ${Number(c.units) === 1 ? 'unidade' : 'unidades'} · Síndico: ${c.syndic}</p>
                 </div>
               </div>
               <span class="status-badge ${c.status === 'Ativo' ? 'paid' : 'open'}">${c.status}</span>

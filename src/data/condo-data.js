@@ -542,7 +542,11 @@ async function deleteResidentCloud(residentId) {
 
 async function upsertRowCloud(table, row) {
   const sb = getSupabaseClient();
-  if (!sb) return { ok: false };
+  if (!sb) return { ok: false, error: 'Supabase não configurado.' };
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (row && Object.prototype.hasOwnProperty.call(row, 'syndic_id') && !uuidRe.test(String(row.syndic_id || ''))) {
+    return { ok: false, error: 'Identificador do gestor inválido (UUID ausente).' };
+  }
   const { error } = await sb.from(table).upsert(row);
   if (error) {
     console.error(`Erro Supabase (${table}):`, error);
