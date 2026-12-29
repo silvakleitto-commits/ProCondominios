@@ -3197,10 +3197,21 @@ textarea.form-control {
   margin: 0 0 12px;
 }
 
-@media (max-width: 1180px) {
-  .lp-metrics-band,
+@media (max-width: 1220px) {
+  .lp-metrics-strip,
   .lp-footer {
     padding-bottom: 76px;
+  }
+  .lp-metrics-grid {
+    padding-right: 64px;
+  }
+  .lp-whatsapp-float {
+    right: 14px;
+    bottom: 14px;
+    padding: 12px;
+  }
+  .lp-whatsapp-float span {
+    display: none;
   }
 }
 

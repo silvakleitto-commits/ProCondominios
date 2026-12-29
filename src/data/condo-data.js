@@ -687,7 +687,7 @@ async function teamAdminCreateResidentCloud({ authCpf, authPassword, id, condoId
 async function logoutCloud() {
   const sb = getSupabaseClient();
   if (!sb) return;
-  await sb.auth.signOut().catch(() => {});
+  await sb.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 
 window.CondoData = {
